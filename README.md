@@ -1,17 +1,38 @@
-# shanling m1+ by dmitblur
+<p align="center"><img src="assets/readme/hero.svg" width="100%" alt="Shanling M1+ by dmitblur — RU6"></p>
 
-**[Скачать RU6 для Shanling M1 Plus — update.bin, 58,5 МиБ](https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin)** · [SHA-256](SHA256SUMS) · [Как установить](#сборка-и-установка)
+<p align="center">
+  <a href="https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin"><img width="206" src="assets/readme/download.svg" alt="Скачать RU6 · update.bin"></a>
+  <a href="#сборка-и-установка"><img width="206" src="assets/readme/install.svg" alt="Как установить"></a>
+  <a href="#интерфейс-ru6"><img width="206" src="assets/readme/gallery.svg" alt="Галерея из 18 экранов"></a>
+</p>
 
-**shanling m1+ by dmitblur** — доработанная русская версия неофициальной прошивки [M1+ Music](https://github.com/imfing/m1plus-music) от [imfing](https://github.com/imfing). За основу взят [релиз 1.13.0](https://github.com/imfing/m1plus-music/tree/1.13.0), построенный на заводской прошивке Shanling V2.3.
+<p align="center">
+  <strong>Только для Shanling M1 Plus</strong> · update.bin · 58,5 МиБ · <a href="SHA256SUMS">SHA-256</a> · <a href="RELEASE.md">Проверки RU6</a>
+</p>
 
-В RU6 доработаны русская клавиатура и поиск, главное меню и экран воспроизведения. У «Микса дня» появились обложки альбомов, а при включении и выключении плеера теперь показывается одна заставка.
+**Shanling M1+ by dmitblur** — русская модификация неофициальной прошивки [M1+ Music 1.13.0](https://github.com/imfing/m1plus-music/tree/1.13.0) от [imfing](https://github.com/imfing) на базе заводской V2.3. Владелец плеера подтвердил успешную установку RU6. Проект независимый и не связан с производителем.
 
-**Только для Shanling M1 Plus (M1+).** Проект независимый и не связан с производителем.
-
-**Установка RU6 подтверждена на Shanling M1 Plus.** Владелец плеера успешно установил и протестировал сборку. [Галерея из 18 экранов](#интерфейс-ru6) · [Подробнее о проверках](RELEASE.md) · [Сборка и установка](#сборка-и-установка)
+В версии dmitblur появились русская клавиатура с 33 буквами, поиск с учётом Е и Ё, обложки на карточке «Микса дня» и единая заставка. Переработаны главное меню и экран воспроизведения.
 
 <p align="center">
   <a href="#интерфейс-ru6"><img src="assets/screens/home.png" width="30%" alt="Микс дня"> <img src="assets/screens/flow.png" width="30%" alt="Cover Flow"> <img src="assets/screens/equalizer.png" width="30%" alt="Параметрический эквалайзер"></a>
+</p>
+
+## Быстрый переход
+
+<p align="center">
+  <a href="#обложки-и-тексты"><img width="164" src="assets/readme/lyrics.svg" alt="Обложки и тексты"></a>
+  <a href="#эквалайзер-и-звук"><img width="164" src="assets/readme/eq.svg" alt="Эквалайзер"></a>
+  <a href="#интернет-радио"><img width="164" src="assets/readme/radio.svg" alt="Радио"></a>
+  <a href="#домашняя-фонотека-и-subsonic"><img width="164" src="assets/readme/server.svg" alt="Subsonic"></a>
+  <a href="#подкасты-и-аудиокниги"><img width="164" src="assets/readme/books.svg" alt="Подкасты и книги"></a>
+  <a href="#медиатека-и-поиск"><img width="164" src="assets/readme/library.svg" alt="Медиатека"></a>
+  <a href="#управление-плеером"><img width="164" src="assets/readme/play.svg" alt="Управление"></a>
+  <a href="#статистика-и-скробблинг"><img width="164" src="assets/readme/stats.svg" alt="Статистика"></a>
+  <a href="#беспроводная-передача-и-подключения"><img width="164" src="assets/readme/wifi.svg" alt="Передача файлов"></a>
+  <a href="#оформление-кнопки-и-аккумулятор"><img width="164" src="assets/readme/theme.svg" alt="Оформление и питание"></a>
+  <a href="#отличия-версии-dmitblur"><img width="164" src="assets/readme/changes.svg" alt="Отличия RU6"></a>
+  <a href="BUILD.md"><img width="164" src="assets/readme/code.svg" alt="Сборка из исходников"></a>
 </p>
 
 ## Что умеет прошивка
@@ -19,8 +40,6 @@
 С M1+ можно слушать музыку с карты, находить интернет-радиостанции, подключаться к домашней фонотеке и скачивать подкасты и книги. Для своих наушников можно подобрать коррекцию AutoEq прямо на плеере. Здесь же можно найти обложки альбомов, фотографии артистов и тексты песен с синхронизацией по времени.
 
 AutoEq, радио, Subsonic, подкасты, книги и поиск обложек пришли из M1+ Music. Часть настроек звука и сетевых служб использует штатные функции Shanling. [Отличия версии dmitblur](#отличия-версии-dmitblur) описаны отдельно.
-
-[Обложки и тексты](#обложки-и-тексты) · [Эквалайзер](#эквалайзер-и-звук) · [Радио](#интернет-радио) · [Subsonic](#домашняя-фонотека-и-subsonic) · [Подкасты и книги](#подкасты-и-аудиокниги) · [Медиатека](#медиатека-и-поиск) · [Управление](#управление-плеером) · [Статистика](#статистика-и-скробблинг) · [Передача файлов](#беспроводная-передача-и-подключения) · [Оформление и питание](#оформление-кнопки-и-аккумулятор) · [Галерея](#интерфейс-ru6)
 
 | Что хочется сделать | Что понадобится |
 |---|---|
@@ -169,6 +188,8 @@ AutoEq, радио, Subsonic, подкасты, книги и поиск обл�
 
 Описание составлено по коду и ресурсам RU6, а также по документации M1+ Music 1.13.0 — [управление](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/guide.md), [медиатека](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/library-guide.md), [сетевые функции](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/features-guide.md), [эквалайзер](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/equalizer-guide.md) и [настройки](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/settings-guide.md). В исходном руководстве встречаются отличия от RU6. Доступность внешних каталогов зависит от региона и работы сервисов.
 
+[↑ К навигации](#быстрый-переход)
+
 ## Интерфейс RU6
 
 Экраны отрисованы на компьютере по ресурсам RU6 с помощью инструментов предпросмотра M1+ Music. Треки, обложки и текст песни демонстрационные. На плеере отдельные детали могут отличаться. Нажмите на изображение, чтобы открыть его в размере 320 × 480.
@@ -209,7 +230,13 @@ AutoEq, радио, Subsonic, подкасты, книги и поиск обл�
 | :---: | :---: | :---: |
 | [![Настройки плеера](assets/screens/settings.png)](assets/screens/settings.png) | [![Основные настройки](assets/screens/general.png)](assets/screens/general.png) | [![Включение и выключение](assets/wave.png)](assets/wave.png) |
 
+[↑ К навигации](#быстрый-переход)
+
 ## Сборка и установка
+
+<p align="center">
+  <a href="https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin"><img width="206" src="assets/readme/download.svg" alt="Скачать RU6"></a>
+</p>
 
 Установка сторонней прошивки может привести к потере данных или отказу загрузки. Сохраните резервную копию карты и рабочий образ. Если у вас нет способа восстановить устройство, отложите установку.
 
@@ -223,6 +250,8 @@ AutoEq, радио, Subsonic, подкасты, книги и поиск обл�
 ## Возврат к штатному интерфейсу
 
 Пустой файл `m1plus-off` в корне карты отключает запуск M1+ Music. Он не восстанавливает заводскую прошивку. Если системное меню доступно, для полного возврата установите [официальную V2.3 для M1 Plus](https://shanling.com/download/134) через то же меню TF-карты. Подробнее в [инструкции исходного проекта](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/install.md).
+
+[↑ К навигации](#быстрый-переход)
 
 ## Обратная связь и лицензии
 
