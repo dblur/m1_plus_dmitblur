@@ -1,0 +1,3 @@
+export LLVM_BIN="$PWD/ru6/bin" LLD_BIN="$PWD/ru6/bin" ZIG_GLOBAL_CACHE_DIR="$PWD/cache"
+export ZIG="$(python -c 'import ziglang, pathlib;print(pathlib.Path(ziglang.__file__).parent / "zig")')"
+export PYTHONPATH="$PWD/upstream/tools"

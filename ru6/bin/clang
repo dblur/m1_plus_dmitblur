@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$ZIG" clang -isystem "${ZIG%/*}/lib/include" "$@"

@@ -1,0 +1,841 @@
+diff --git a/patch/bigcover.c b/patch/bigcover.c
+index 9da32c3..4b7cc63 100644
+--- a/patch/bigcover.c
++++ b/patch/bigcover.c
+@@ -423,7 +423,7 @@ int m1plus_bigcover_init(void *win, void *ctx) {
+ /* The saved destination: IDLE_COVER (default, also for a missing or invalid file), IDLE_TAPE, IDLE_VINYL, IDLE_LYRICS, IDLE_VU. Reading never writes. */
+ int idle_view(void) {
+     int c = set_read(IDLE_FILE, 0);
+-    return c == '1' ? IDLE_TAPE : c == '2' ? IDLE_VINYL : c == '3' ? IDLE_LYRICS : c == '4' ? IDLE_VU : IDLE_COVER;
++    return c == '3' ? IDLE_LYRICS : IDLE_COVER;
+ }
+ 
+ /* What the row and the picker show: 0 Off (stock's Cover mode byte is off), else 1 + the destination (1 Album Cover, 2 Cassette, 3 Vinyl, 4 Lyrics, 5 VU Meter). Read live, each time. */
+@@ -441,7 +441,7 @@ static int idle_cover_mode(int on) {
+  * is kept for when it is turned on again); a destination is saved first and turns the byte on when it is off, and the file goes back if that fails. */
+ int idle_set(int choice) {
+     int dest = choice - 1, was = idle_view(), had, changed;
+-    if (choice < 0 || choice > 5) return -1;
++    if (choice != 0 && choice != 1 && choice != 4) return -1;
+     if (choice == 0) return !*(volatile unsigned char *)COVER_MODE || idle_cover_mode(0) == 0 ? 0 : -1;
+     had = access(IDLE_FILE, F_OK) == 0;
+     changed = !had || dest != was;
+@@ -469,10 +469,7 @@ int bc_timed_open(const char *name) {
+     int v;
+     if (!name || strcmp(name, "bigcover_page") != 0 || access(KILL_SD, F_OK) == 0) return navigator_to(name);
+     v = idle_view();
+-    if (v == IDLE_TAPE    ? tape_open_idle() == 0
+-        : v == IDLE_VINYL ? vinyl_open_idle() == 0
+-        : v == IDLE_VU    ? vupage_open_idle() == 0
+-                          : v == IDLE_LYRICS && (idlelyrics_up() || ly_has_rows()) && idlelyrics_open_idle() == 0)
++    if (v == IDLE_LYRICS && (idlelyrics_up() || ly_has_rows()) && idlelyrics_open_idle() == 0)
+         return 0;
+     return navigator_to(name);
+ }
+diff --git a/patch/dailymix.c b/patch/dailymix.c
+index 8a255b2..c1a43d8 100644
+--- a/patch/dailymix.c
++++ b/patch/dailymix.c
+@@ -208,6 +208,8 @@ typedef struct {
+     pick_t *pk; /* the picked records, copied (strings strdup'ed) */
+     char name[DM_MAX_NAMES][DM_NAME];
+     unsigned nname;
++    unsigned *covers;
++    unsigned ncover;
+     unsigned alb[MIX_ALBUMS], nalb; /* the cover keys of the top albums */
+     const char *title[MIX_ALBUMS]; /* ... and their titles (inside pk) */
+     unsigned tone[4], ntone; /* r | g << 8 | b << 16 */
+@@ -617,6 +619,7 @@ static void dm_job_free(job_t *j) {
+     ht_free(&j->fav);
+     ht_free(&j->art);
+     free(j->c);
++    free(j->covers);
+     free(j->fld);
+     free(j->px);
+     dm_free_picks(j);
+@@ -1010,6 +1013,52 @@ static int dm_ph_copy(job_t *j) {
+ static const unsigned dm_palette[4] = {70 | 110 << 8 | 190u << 16, 190 | 90 << 8 | 120u << 16,
+                                        60 | 140 << 8 | 150u << 16, 150 | 120 << 8 | 70u << 16};
+ 
++#define RU_SIDE 60
++#define RU_AREA (RU_SIDE * RU_SIDE)
++/* Decode at most one cached album per job tick. No I/O while painting. */
++static void ru_cover(job_t *j, unsigned key, const char *file) {
++    unsigned tone, *dst;
++    int known = m1_tone_get(key, &tone);
++    if (file && dm.win && j->ncover < MIX_ALBUMS) {
++        if (!j->covers) j->covers = calloc(MIX_ALBUMS * RU_AREA, sizeof(unsigned));
++        if (j->covers) {
++            dst = j->covers + RU_AREA * j->ncover;
++            if (cc_decode(dm.win, file, 1, RU_SIDE, 0, dst)) {
++                ++j->ncover;
++                if (!known) {
++                    unsigned r = 0, g = 0, b = 0;
++                    for (int i = 0; i < RU_AREA; ++i) {
++                        r += dst[i] & 255;
++                        g += (dst[i] >> 8) & 255;
++                        b += (dst[i] >> 16) & 255;
++                    }
++                    tone = m1_tone(r / RU_AREA, g / RU_AREA, b / RU_AREA);
++                    m1_tone_put(key, tone);
++                    known = 1;
++                }
++            }
++        }
++    }
++    if (known) j->tone[j->ntone++] = tone & 0xffffff;
++}
++
++/* Flatten into the existing daily RGB565 cache above both text lines. */
++static void ru_tiles(job_t *j) {
++    for (unsigned i = 0; i < j->ncover; ++i) {
++        const unsigned *src = j->covers + i * RU_AREA;
++        for (int y = 0; y < RU_SIDE; ++y) {
++            unsigned short *out = j->px + (y + 16) * DM_W + DM_PAD + i * (RU_SIDE + 8);
++            for (int x = 0; x < RU_SIDE; ++x) {
++                int dx = x < 7 ? 7 - x : x > 52 ? x - 52 : 0;
++                int dy = y < 7 ? 7 - y : y > 52 ? y - 52 : 0;
++                if (dx * dx + dy * dy > 49) continue;
++                unsigned v = src[y * RU_SIDE + x];
++                out[x] = (unsigned short)(((v & 248) << 8) | ((v >> 5) & 2016) | ((v >> 19) & 31));
++            }
++        }
++    }
++}
++
+ static int dm_ph_album(job_t *j) {
+     unsigned i, k;
+     if (j->pos == 0) { /* the cover keys */
+@@ -1031,20 +1080,9 @@ static int dm_ph_album(job_t *j) {
+     }
+     i = j->pos - 1;
+     if (i < j->nalb) {
+-        unsigned tone;
+         char url[80];
+-        unsigned px;
+-        const char *file;
+         j->pos++;
+-        if (!j->alb[i]) return 1;
+-        if (m1_tone_get(j->alb[i], &tone))
+-            j->tone[j->ntone++] = tone & 0xffffff;
+-        else if (dm.win && (file = cc_url(url, j->alb[i])) != (const char *)0 &&
+-                 cc_decode(dm.win, file, 1, 1, 1, &px)) {
+-            tone = m1_tone(px & 255, px >> 8 & 255, px >> 16 & 255);
+-            m1_tone_put(j->alb[i], tone);
+-            j->tone[j->ntone++] = tone & 0xffffff;
+-        }
++        if (j->alb[i]) ru_cover(j, j->alb[i], cc_url(url, j->alb[i]));
+         return 1;
+     }
+     if (j->ntone < 2) { /* no covers (or one): the fixed palette completes the tones to three, starting at seed % 4 */
+@@ -1113,6 +1151,7 @@ static int dm_ph_render(job_t *j) {
+         ++j->a64, j->pos = 0, j->maxlum = 0;
+         return 1;
+     }
++    ru_tiles(j);
+     j->phase = j->art_only ? PH_SAVE : PH_COMMIT;
+     return 1;
+ }
+diff --git a/patch/home.c b/patch/home.c
+index 25aaa56..e20121f 100644
+--- a/patch/home.c
++++ b/patch/home.c
+@@ -331,12 +331,18 @@ static int hm_fill_window(void *win) {
+     if (!nb || !lv) return 0;
+     widget_set_visible(nb, 0, 0);
+     widget_set_sensitive(nb, 0);
+-    widget_move(lv, 0, HOME_PAD);
+-    widget_resize(lv, SCREEN_W, WIN_H - 2 * HOME_PAD);
++    void *ru = widget_lookup(win, "ru3_header", 1);
++    int top = ru ? 50 : HOME_PAD;
++    if (ru) {
++        widget_set_visible(ru, 1, 0);
++        widget_set_sensitive(ru, 1);
++    }
++    widget_move(lv, 0, top);
++    widget_resize(lv, SCREEN_W, WIN_H - top - HOME_PAD);
+     for (i = 0; i < 2; i++) {
+         void *c = widget_lookup(win, kids[i], 1);
+         int w = c ? widget_get_prop_int(c, "w", 0) : 0;
+-        if (w > 0) widget_resize(c, w, WIN_H - 2 * HOME_PAD);
++        if (w > 0) widget_resize(c, w, WIN_H - top - HOME_PAD);
+     }
+     return 1;
+ }
+diff --git a/patch/homecover.c b/patch/homecover.c
+index 0bccf61..1609bc6 100644
+--- a/patch/homecover.c
++++ b/patch/homecover.c
+@@ -234,10 +234,12 @@ static void hc_show(int on) {
+     static const char *const kids[] = {"pod_scrollview", "scroll_bar_m"};
+     int h = WIN_H - 2 * HOME_PAD - (on ? HC_H : 0), i;
+     if (!hc.win || !hc.pill || !hc.lv || on == hc.shown) return;
++    int top = widget_lookup(hc.win, "ru3_header", 1) ? 50 : HOME_PAD;
++    h -= top - HOME_PAD;
+     hc.shown = on;
+     widget_set_visible(hc.pill, on, 0);
+     widget_set_sensitive(hc.pill, on);
+-    widget_move(hc.lv, 0, HOME_PAD + (on ? HC_H : 0));
++    widget_move(hc.lv, 0, top + (on ? HC_H : 0));
+     widget_resize(hc.lv, SCREEN_W, h);
+     for (i = 0; i < 2; i++) {
+         void *c = widget_lookup(hc.win, kids[i], 1);
+diff --git a/patch/keyboard.c b/patch/keyboard.c
+index 61ca44d..3386a33 100644
+--- a/patch/keyboard.c
++++ b/patch/keyboard.c
+@@ -39,7 +39,7 @@ enum {
+     L_EN = 0,
+     L_ZH = 1,
+     L_FR = 2,
+-    L_N = 3
++    L_RU = 3, L_N = 4
+ }; /* layer ids (KBLAST_FILE's digit); the cycle order of the language key is EN, FR, ZH (kb_start) */
+ enum { S_NONE = 0, S_PINYIN = 1, S_PRED = 2 }; /* what the candidate strip shows */
+ enum {
+@@ -71,7 +71,11 @@ static const char *const KB_AZERTY[2][3] = {
+     {"azertyuiop", "qsdfghjklm", "wxcvbn"},
+     {"AZERTYUIOP", "QSDFGHJKLM", "WXCVBN"},
+ };
+-static const char *const (*const KB_LETTERS[L_N])[3] = {KB_QWERTY, KB_QWERTY, KB_AZERTY}; /* by layer id */
++static const char *const KB_RU[2][3] = {
++    {"йцукенгшщзхъ","фывапролджэ","ячсмитьбюё"},
++    {"ЙЦУКЕНГШЩЗХЪ","ФЫВАПРОЛДЖЭ","ЯЧСМИТЬБЮЁ"},
++};
++static const char *const (*const KB_LETTERS[L_N])[3] = {KB_QWERTY, KB_QWERTY, KB_AZERTY, KB_RU}; /* by layer id */
+ /* The 123 and #+= pages, the same on every layer. */
+ static const char *const KB_SYMS[2][3] = {
+     {"1234567890", "-/:;()$&@\"", ".,?!'"},
+@@ -358,13 +362,25 @@ static void kb_delete_char(void) { /* the character before the caret */
+ static void kb_page(int page) {
+     int letters = page <= P_UPPER, geo = letters ? (kb.layer == L_FR ? 2 : 0) : 1, r, k = 0,
+         zh_page = kb.layer == L_ZH && page == P_LOWER;
++    int ru = letters && kb.layer == L_RU;
++    int gap = ru ? 2 : KB_GAP;
++    if (ru) geo = 3;
++    if (kb.geo != geo && (ru || kb.geo == 3)) {
++        int fw = ru ? 27 : KB_FN_W;
++        widget_move(kb.shift, ru ? 1 : KB_EDGE, KB_ROW2_Y);
++        widget_move(kb.shifton, ru ? 1 : KB_EDGE, KB_ROW2_Y);
++        widget_move(kb.del, KB_W - 1 - fw, KB_ROW2_Y);
++        widget_resize(kb.shift, fw, KB_KH);
++        widget_resize(kb.shifton, fw, KB_KH);
++        widget_resize(kb.del, fw, KB_KH);
++    }
+     kb.page = page;
+     for (r = 0; r < 3; ++r) {
+         const char *row = letters ? KB_LETTERS[kb.layer][page][r] : KB_SYMS[page - P_NUM][r];
+         unsigned i, n = 0, l;
+-        int w = (r == 2 && !letters) ? KB_NUM_KW : KB_KW, x;
++        int w = ru ? 24 : (r == 2 && !letters) ? KB_NUM_KW : KB_KW, x;
+         for (i = 0; row[i]; i += kb_clen(row + i)) n++;
+-        x = (KB_W - (int)n * w - ((int)n - 1) * KB_GAP + 1) / 2;
++        x = (KB_W - (int)n * w - ((int)n - 1) * gap + 1) / 2;
+         for (i = 0; row[i]; i += l, ++k) {
+             unsigned j;
+             l = kb_clen(row + i);
+@@ -379,7 +395,7 @@ static void kb_page(int page) {
+                 }
+                 widget_set_text_utf8(kb.key[k], kb.lab[k]);
+             }
+-            x += w + KB_GAP;
++            x += w + gap;
+         }
+     }
+     kb.nkeys = k;
+@@ -926,6 +942,7 @@ static const struct kb_layer KB_LAYERS[L_N] = {
+     {"中", zh_enter, zh_leave, zh_compose, zh_backspace, zh_flush, zh_pending, zh_reset},
+     {"FR", (int (*)(void))0, (void (*)(void))0, (int (*)(int))0, (int (*)(void))0, (void (*)(void))0, (int (*)(void))0,
+      (void (*)(void))0}, /* French types as it is: no composer */
++    {"RU", 0, 0, 0, 0, 0, 0, 0},
+ };
+ 
+ static const struct kb_layer *kb_layer_of(int layer) { return &KB_LAYERS[layer]; }
+@@ -1299,8 +1316,9 @@ static int kb_rects(int *id, int *x, int *y, int *w) {
+     int n = 0, i, sx = kb.layers > 1 ? KB_LANG_X + KB_LANG_W + KB_GAP : KB_LANG_X;
+     for (i = 0; i < kb.nkeys; ++i) id[n] = i, x[n] = kb.kx[i], y[n] = kb.ky[i], w[n++] = kb.kw[i];
+     id[n] = kb.page == P_UPPER ? K_SHIFTON : kb.page == P_LOWER && kb.layer != L_ZH ? K_SHIFT : K_SYM;
+-    x[n] = KB_EDGE, y[n] = KB_ROW2_Y, w[n++] = KB_FN_W;
+-    id[n] = K_DEL, x[n] = KB_RIGHT, y[n] = KB_ROW2_Y, w[n++] = KB_FN_W;
++    int fw = kb.geo == 3 ? 27 : KB_FN_W;
++    x[n] = kb.geo == 3 ? 1 : KB_EDGE, y[n] = KB_ROW2_Y, w[n++] = fw;
++    id[n] = K_DEL, x[n] = KB_W - 1 - fw, y[n] = KB_ROW2_Y, w[n++] = fw;
+     id[n] = K_MODE, x[n] = KB_EDGE, y[n] = KB_ROW3_Y, w[n++] = KB_MODE_W;
+     if (kb.layers > 1) id[n] = K_LANG, x[n] = KB_LANG_X, y[n] = KB_ROW3_Y, w[n++] = KB_LANG_W;
+     id[n] = K_SPACE, x[n] = sx, y[n] = KB_ROW3_Y, w[n++] = KB_GO_X - KB_GAP - sx;
+@@ -1436,7 +1454,10 @@ static void kb_load(const char *initial) {
+ static void kb_start(void) {
+     int want = kb_last(), i, have = 0;
+     kb.layers = 0; /* the language key cycles EN, FR, 中 over the ones that are on */
+-    if (kb_en_setting()) kb.order[kb.layers++] = L_EN;
++    const char *locale = locale_info();
++    int russian = !(kb.flags & KB_PASSWORD) && locale && locale[LOCALE_LANGUAGE] == 'r' && locale[LOCALE_LANGUAGE + 1] == 'u';
++    if (russian) kb.order[kb.layers++] = L_RU;
++    if (russian || kb_en_setting()) kb.order[kb.layers++] = L_EN;
+     if (kb_fr_setting()) kb.order[kb.layers++] = L_FR;
+     if (kb.flags & KB_PASSWORD)
+         kb.layers = kb.layers > 0; /* a password field: one letter layer, the first of English and French that is on */
+diff --git a/patch/keyboard.h b/patch/keyboard.h
+index ae4f2fb..3f8b88f 100644
+--- a/patch/keyboard.h
++++ b/patch/keyboard.h
+@@ -79,7 +79,7 @@ int keyboard_open(const char *title, const char *placeholder, const char *initia
+ #define KB_MODE_W 74 /* 123 / ABC and Search */
+ #define KB_EDGE 2 /* the left margin of a full row (the right one is 1) */
+ #define KB_LANG_W 40 /* the language key of row four (more than one keyboard on); space gives it room */
+-#define KB_KEYS 26 /* char key widgets */
++#define KB_KEYS 33 /* char key widgets */
+ #define KB_MAX 63 /* bytes of text */
+ #define KB_MAX_LONG 255 /* ... with KB_LONG (a feed address) */
+ #define KB_PASS_MAX 127 /* ... in a KB_PASSWORD field (a WPA3 password; a WPA2 one is 63 bytes or 64 hex digits) */
+diff --git a/patch/m1plus.c b/patch/m1plus.c
+index 80496c2..7dd3d68 100644
+--- a/patch/m1plus.c
++++ b/patch/m1plus.c
+@@ -161,6 +161,11 @@ static int home_open(int id) {
+ int pod_home_open(int id) { return home_open(id); }
+ 
+ /* The Extras page's Settings button: the page a Settings row opens (ACT_PAGE), over the Extras page (patch/home.c knows it for the Shanling Home exit). */
++static int ru3_search(void *ctx, void *event) {
++    if (search_open() < 0) navigator_to_with_context("search_page", (const void *)0);
++    return RET_OK;
++}
++
+ static int on_settings(void *ctx, void *e) {
+     (void)ctx;
+     (void)e;
+@@ -459,7 +464,7 @@ static int on_row(void *ctx, void *e) {
+     else if (row->action == ACT_FOLDERS)
+         folders_open(row->arg);
+     else if (row->action == ACT_IPOD)
+-        ipod_open();
++        return RET_OK; /* retired slot, keep saved IDs stable */
+     else if (row->action == ACT_PODCASTS)
+         podcasts_open();
+     else if (row->action == ACT_RADIO)
+@@ -1296,6 +1301,10 @@ static int open_page(int index, int as_home) {
+         plcpage_opened(win, index); /* the thumbnails and their taps */
+     { /* the Settings page is the way out to the grid; the menu may be the Home instance (no navbar) */
+         int entry = as_home && index == POD_ENTRY_PAGE;
++        if (entry && widget_lookup(win, "ru3_header", 1)) {
++            m1_bind(win, "btn_search", ru3_search, (void *)0);
++            m1_bind(win, "btn_settings", on_settings, (void *)0);
++        }
+         if (index == POD_SETTINGS_PAGE || entry) home_menu_opened(win, index == POD_SETTINGS_PAGE, entry);
+     }
+     return 0;
+diff --git a/patch/menu.c b/patch/menu.c
+index df9e6df..2b02955 100644
+--- a/patch/menu.c
++++ b/patch/menu.c
+@@ -40,6 +40,7 @@
+ #include "lift.h"
+ 
+ #define N POD_MENU_ITEMS
++#define RETIRED_POD 19u
+ #define CUSTOMIZE POD_SETTINGS_ID
+ 
+ static struct {
+@@ -100,6 +101,7 @@ static void mn_load(void) {
+         }
+         id = mn_id((unsigned char)buf[i]);
+         if (id >= N || (seen >> id & 1)) return;
++        if (id == RETIRED_POD) continue;
+         seen |= 1u << id;
+         if (!part)
+             ord[k++] = (unsigned char)id;
+@@ -164,7 +166,7 @@ static unsigned mn_extras(void *const *row, void *const *hdr, int cfg, void **se
+         has[g] = 0;
+         for (i = 0; i < N; i++) {
+             unsigned id = EX_ORDER[i];
+-            if (EX_GROUP[id] != g || !row[id] || !(cfg ? !mn_shown(id) : mn_listed(id))) continue;
++            if (id == RETIRED_POD || EX_GROUP[id] != g || !row[id] || !(cfg ? !mn_shown(id) : mn_listed(id))) continue;
+             if (!has[g] && hdr[g]) {
+                 mn_header(hdr[g], y, 1);
+                 seq[k++] = hdr[g];
+@@ -183,7 +185,7 @@ static unsigned mn_extras(void *const *row, void *const *hdr, int cfg, void **se
+         }
+     for (i = 0; i < N; i++) {
+         unsigned id = EX_ORDER[i];
+-        if (!row[id] || (cfg ? !mn_shown(id) : mn_listed(id))) continue;
++        if (!row[id] || (id != RETIRED_POD && (cfg ? !mn_shown(id) : mn_listed(id)))) continue;
+         mn_place(row[id], 0, 0);
+         seq[k++] = row[id];
+     }
+@@ -299,6 +301,14 @@ static int mn_arrange(void *win, int extras) {
+             widget_move(pins, 0, 0);
+             seq[k++] = pins; /* first: above every row (hidden, the layouter skips it) */
+         }
++        unsigned char ord[SC_N];
++        mn_sections(ord);
++        int lead = daily_h && ord[0] == SC_DAILY && widget_lookup(win, "ru3_header", 1);
++        if (lead) {
++            widget_move(daily, 0, pins_h);
++            seq[k++] = daily;
++            pins_h += daily_h;
++        }
+         for (i = 0; i < mn.n; i++) {
+             seq[k++] = row[mn.order[i]];
+             mn_put(row[mn.order[i]], pins_h + (int)pos++ * POD_ROW_H, 1);
+@@ -308,16 +318,16 @@ static int mn_arrange(void *win, int extras) {
+         rows_h = pins_h + (int)pos * POD_ROW_H;
+         {
+             /* the sections below the rows (hidden, the layouter skips them), in the order of Settings > Home Screen > Sections */
+-            unsigned char ord[SC_N];
++
+             void *sec[SC_N] = {daily, shelf, week};
+             int h[SC_N] = {daily_h, shelf_h, week_h}, y = rows_h, j;
+-            mn_sections(ord);
+-            for (j = 0; j < SC_N; j++)
++            for (j = lead; j < SC_N; j++)
+                 if (sec[ord[j]]) {
+                     widget_move(sec[ord[j]], 0, y);
+                     seq[k++] = sec[ord[j]];
+                     y += h[ord[j]];
+                 }
++            if (lead) rows_h -= daily_h;
+         }
+         for (i = 0; i < N; i++)
+             if (!mn_shown(i)) {
+@@ -366,8 +376,10 @@ static void cm_rebuild(void) {
+     unsigned i, k = mn.n;
+     for (i = 0; i < mn.n; i++) cm.order[i] = mn.order[i];
+     for (i = 0; i < N; i++)
+-        if (!mn_shown(i)) cm.order[k++] = (unsigned char)i;
++        if (i != RETIRED_POD && !mn_shown(i)) cm.order[k++] = (unsigned char)i;
+     cm.n = mn.n;
++    cm.total = k;
++    m1_show(cm.row[RETIRED_POD], 0);
+ }
+ 
+ /* Keep the change if it saved (1), else put the list back (and leave the page as it is). */
+@@ -385,6 +397,7 @@ static int cm_commit(const unsigned char *old, unsigned old_n, unsigned old_off,
+ }
+ 
+ static void cm_toggle(unsigned id) {
++    if (id == RETIRED_POD) return;
+     unsigned i, k = 0;
+     unsigned char old[N];
+     unsigned old_n = mn.n, old_off = mn.off;
+@@ -435,7 +448,9 @@ void menu_custom_opened(void *win) {
+     mn_load();
+     cm_rebuild();
+     m1_wl_layout(&cm, 255);
++    cm.total = N;
+     m1_wl_bind(&cm);
++    cm.total = N - 1;
+     m1_bind(win, "btn_restore", cm_restore,
+             (void *)0); /* the navbar's restore button (a missing one: nothing happens) */
+ }
+@@ -542,7 +557,7 @@ static void xc_layout(void) {
+ static int xc_on_row(void *ctx, void *e) {
+     unsigned id = (unsigned)(long)ctx, old_off = mn.off;
+     (void)e;
+-    if (id == CUSTOMIZE || mn_shown(id)) return RET_OK;
++    if (id == RETIRED_POD || id == CUSTOMIZE || mn_shown(id)) return RET_OK;
+     mn.off ^= 1u << id;
+     if (mn_save() != 0) mn.off = old_off;
+     xc_look(id);
+diff --git a/patch/nowplaying.c b/patch/nowplaying.c
+index ac9ef2f..c9a3f06 100644
+--- a/patch/nowplaying.c
++++ b/patch/nowplaying.c
+@@ -106,6 +106,7 @@ static struct {
+         ep; /* the playing podcast episode's .episodes entry (pc_ep_of), read when the track changes; zeroed for anything else */
+     int favrec, favv; /* a server track's star: the REC_ID favv (1 starred) was read for, 0 none yet */
+     unsigned favgen; /* sba_gen() at that read: the cache changed since when it differs */
++    void *marks[3];
+     void *win, *rem, *tot; /* the window, np_remaining (ours), label_playlen (stock) */
+     void *el, *pt; /* np_elapsed (ours), label_playtime (stock's elapsed time); both 0 if the page lacks either */
+     void *title, *artist; /* stock scrlabel_title / scrlabel_artist: marquee timers stopped while the screen is dark */
+@@ -285,6 +286,7 @@ static int np_art_frame(const void *timer) {
+     }
+     el = (int)(time_now_ms() - np.at0);
+     s = np_art_size(np.afrom, np.ato, el);
++    if (s > NP_ART + 8) s = NP_ART + 8;
+     if (s != np.asz) np_art_place(s);
+     if (el < (np.ato > np.afrom ? NP_GROW_MS : NP_SHRINK_MS)) return RET_REPEAT;
+     np.anim = 0;
+@@ -1559,9 +1561,19 @@ static void np_page_reset(void) {
+     if (np.sn.off && np.sv && widget_get_prop_int(np.sv, "value", NPN_PAGE) != NPN_PAGE) np_notes_scroll(0);
+ }
+ 
++static void np_marks_sync(void) {
++    if (!np.sv || !np.marks[0]) return;
++    int page = widget_get_prop_int(np.sv, "value", 0);
++    for (int i = 0; i < 3; i++)
++        if (np.marks[i]) {
++            widget_set_opacity(np.marks[i], page == i ? 255 : 84);
++            widget_invalidate_force(np.marks[i], (void *)0);
++        }
++}
++
+ static int np_on_page(void *ctx, void *e) {
+     (void)e;
+-    if (np.win && ctx == np.sv) np_page_reset(), np_dots_flash();
++    if (np.win && ctx == np.sv) np_page_reset(), np_dots_flash(), np_marks_sync();
+     return RET_OK;
+ }
+ 
+@@ -2140,9 +2152,13 @@ static void np_start(void *win) {
+     np.qc = widget_lookup(win, "label_qcodec", 1);
+     np.geo[0] = np.geo[2] = NP_IDX_X, np.geo[1] = np.geo[3] = NP_IDX_W; /* the asset's boxes */
+     np.idxon = np_pos_setting();
+-    np.dots = widget_lookup(win, "slide_indicator", 1);
++    np.marks[0] = widget_lookup(win, "ru_dot0", 1);
++    np.marks[1] = widget_lookup(win, "ru_dot1", 1);
++    np.marks[2] = widget_lookup(win, "ru_dot2", 1);
++    np.dots = np.marks[0] ? (void *)0 : widget_lookup(win, "slide_indicator", 1);
+     np.dop = np.ddop = 255; /* the asset's: the dots opaque, label_index opacity set on first sync */
+     np.diop = -1;
++    if (np.marks[0]) np_idx_op(255);
+     np.shrinkon = np_shrink_setting();
+     for (n = 0; n < NP_INFO_N; ++n) np.info[n] = widget_lookup(win, np_info_names[n], 1);
+     for (n = 0; n < NI_N; ++n) np.iw[n] = widget_lookup(win, np_iw_names[n], 1);
+@@ -2179,17 +2195,20 @@ static void np_start(void *win) {
+     np.tip = widget_lookup(win, "np_tip", 1);
+     np.tiptext = widget_lookup(win, "np_tip_text", 1);
+     np.tiplocal = widget_lookup(win, "view_local", 1);
+-    c = set_read(NPTIP_FILE, '0');
++    c = np.marks[0] ? '1' : set_read(NPTIP_FILE, '0');
+     if ((c < '0' || c > '9' || c == '0') && np.tip && np.tiptext && widget_on(np.tip, EVT_CLICK, np_on_tip, (void *)0))
+         np.tipw = 1;
+     np.sv = widget_lookup(win, "slide_view",
+                           1); /* its page: the cover springs only while the art page shows; the info page's reset */
+     if (np.sv) {
++        np_marks_sync();
+         widget_on(np.sv, EVT_VALUE_CHANGED, np_on_page, np.sv); /* the scroll resets and the dots (np_dots_flash) */
+-        widget_on(np.sv, EVT_POINTER_DOWN_BEFORE, np_on_sv_touch, (void *)0);
+-        widget_on(np.sv, EVT_POINTER_MOVE_BEFORE, np_on_sv_touch, (void *)0);
+-        widget_on(np.sv, EVT_POINTER_UP_BEFORE, np_on_sv_touch, (void *)0);
+-        widget_on(np.sv, EVT_POINTER_ABORT, np_on_sv_touch, (void *)0);
++        if (np.dots) {
++            widget_on(np.sv, EVT_POINTER_DOWN_BEFORE, np_on_sv_touch, (void *)0);
++            widget_on(np.sv, EVT_POINTER_MOVE_BEFORE, np_on_sv_touch, (void *)0);
++            widget_on(np.sv, EVT_POINTER_UP_BEFORE, np_on_sv_touch, (void *)0);
++            widget_on(np.sv, EVT_POINTER_ABORT, np_on_sv_touch, (void *)0);
++        }
+     }
+     ly_start(win);
+     np.si.w = np.iw[NI_SCROLL];
+diff --git a/patch/offsets.inc b/patch/offsets.inc
+index fb03b80..c51f2b7 100644
+--- a/patch/offsets.inc
++++ b/patch/offsets.inc
+@@ -580,8 +580,8 @@
+ /* The cover's rounded corners (painted by the payload, np_on_art_paint) and the gradient under them (np_tint.png:
+  * black, alpha NP_ALPHA_TOP on the window's first row to NP_ALPHA_BOTTOM on its last, NP_WIN_H rows): the cover is
+  * NP_ART px square at window y NP_ART_Y, its corners NP_ART_R px. Equal to the constants of tools/mod_nowplaying.py. */
+-#define NP_ART 264
+-#define NP_ART_Y 28
++#define NP_ART 244
++#define NP_ART_Y 48
+ #define NP_ART_R 12
+ #define NP_ALPHA_TOP 38
+ #define NP_ALPHA_BOTTOM 235
+@@ -600,9 +600,9 @@
+  * scales with it and fades with the size to NP_SHADOW_DIM opacity at the small one. np_art_size: a critically damped spring of NP_SHRINK_MS to the small size, an underdamped one of NP_GROW_MS
+  * (about 3 % overshoot, 2 px) back, a frame every NP_FRAME_MS. A tap on
+  * the play button checks the player's status every NP_PLAY_MS, at most NP_PLAY_CHECKS times, for the change (the page tick covers the other ways). NP_PAUSED: mclGetPlayStatus() while paused. */
+-#define NP_ART_X 28
+-#define NP_ART_SMALL 212
+-#define NP_SHADOW_PAD 24
++#define NP_ART_X 38
++#define NP_ART_SMALL 196
++#define NP_SHADOW_PAD 22
+ #define NP_SHADOW_DIM 128
+ #define NP_SHRINK_MS 280
+ #define NP_GROW_MS 460
+@@ -631,17 +631,17 @@
+ #define M1_FIT_TAIL 200 /* the bytes m1_fit and m1_wrap2 (patch/common.c) measure; the bytes of a Location's end that np_loc_fit looks at */
+ #define NPI_X 16
+ #define NPI_R 304
+-#define NPI_TOP 36
+-#define NPI_VIEW_H 300
++#define NPI_TOP 44
++#define NPI_VIEW_H 292
+ #define NPI_ART 64
+-#define NPI_ART_Y 36
++#define NPI_ART_Y 44
+ #define NPI_ART_R 8
+ #define NPI_TEXT_X 92
+ #define NPI_TEXT_W 212
+-#define NPI_TITLE_Y 38
++#define NPI_TITLE_Y 46
+ #define NPI_TITLE_PX 20
+-#define NPI_ARTIST_Y 62
+-#define NPI_ALBUM_Y 82
++#define NPI_ARTIST_Y 70
++#define NPI_ALBUM_Y 90
+ #define NPI_META_PX 16
+ #define NPI_PAD 2
+ #define NPI_BADGE_H 18
+@@ -657,8 +657,8 @@
+ #define NP_IDX_Y 379
+ #define NP_IDX_H 18
+ #define NPI_ROWS 8
+-#define NPI_ROW_Y 112
+-#define NPI_BARE_Y 30 /* the first row's top on a bare page: its text at NPI_TITLE_Y, where the notes page's title is */
++#define NPI_ROW_Y 120
++#define NPI_BARE_Y 38 /* the first row's top on a bare page: its text at NPI_TITLE_Y, where the notes page's title is */
+ #define NPI_ROW_PITCH 33
+ #define NPI_ROW_TEXT 8
+ #define NPI_ROW_PX 16
+@@ -699,8 +699,8 @@
+  * further than LY_OFF_MAX px are not measured (4 x LY_VIEW_H, the most an offset can be, ly_move: a move of LY_SNAP_LINES lines of LY_LINES_MAX rows is 929 px, and a line that was on the screen has to stay laid out until its spring has taken it out). Touch: a vertical drag over LY_TAP_PX scrolls, LY_IDLE_MS after the last touch the lines come back, a tap under LY_TAP_PX (not within
+  * LY_COAST_MS of a started move) seeks (seek_time) and the tick leaves the lines alone for LY_HOLD_MS. Opacity table 1.0 / 0.45 / 0.32 / 0.24 / 0.18, times an edge factor over the last LY_FADE px at the top and bottom of the view. LY_FIT_W (LY_W less the style's 0 px left and 4 px right margins) is what a one-row line may measure, LY_ROW_W (one less: stock's wrap check adds 1 px) what a row of a broken line may (ly_break). A line past LY_LINES_MAX rows is cut and ends in LY_MARK (U+2026). An anchored line of more than four rows sits higher (ly_anchor): the next line's first row ends LY_ANCHOR_ROOM px above the view's bottom, the line's top not above LY_ANCHOR_MIN. get_playtime is the stock call the lyric timers compare "lrc_time" with (0x53a1e0). */
+ #define LY_W 264
+-#define LY_VIEW_H 308
+-#define LY_ANCHOR 118
++#define LY_VIEW_H 260
++#define LY_ANCHOR 102
+ #define LY_FONT 30
+ #define LY_LINE_H 34
+ #define LY_GAP 12
+@@ -726,7 +726,7 @@
+ #define LY_OVERSHOOT_MAX 6
+ #define LY_DELAY_MS 50
+ #define LY_SNAP_LINES 4
+-#define LY_OFF_MAX 1232
++#define LY_OFF_MAX 1040
+ /* The idle lyrics page (patch/idlelyrics.c, docs/modules/idlelyrics.md; tools/pod_ui.py build_idlelyrics_page reads these): a fullscreen 320 x 480 window (no status bar). Header IL_HEAD_H high: the cover IL_ART px at
+  * (IL_ART_X, IL_ART_Y) with IL_ART_R px corners (the mini bar's mb_art_* machinery at another size), the title (IL_TITLE_PX) and the artist (IL_ARTIST_PX) IL_TEXT_W wide from IL_TEXT_X, centred on the cover
+  * with a 23 px line pitch (a size up from the mini bar's 17 / 16 px at 21). The lyrics view np-lyrics-like: IL_BOX_X, IL_BOX_Y, LY_W x IL_BOX_H (the engine's anchor is 0.35 of it, ly_retarget); the hint IL_HINT_PX px
+@@ -1029,9 +1029,9 @@
+  * list_view's item_height) high each; the asset adds the hidden rows pod_more, pod_back, pod_tape, pod_vinyl, pod_goep, pod_art, pod_sleep, pod_mode, pod_lyr and pod_vu. The payload shows PM_PAGE_N rows (page 1),
+  * PM_PAGE2_N (page 2) or PM_PAGE_MODE_N (the Display Mode page) at a time and puts the sheet, as high as they are, on the bottom of the 480 px screen (the stock 130 + 350 ends there too). */
+ #define PM_ROW_H 50
+-#define PM_PAGE_N 5               /* page 1's rows (Look up album, Look up artist, Add to playlist, Display Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
++#define PM_PAGE_N 4               /* page 1's rows (Look up album, Look up artist, Add to playlist, Display Mode, More; the asset's pod_goep, Go to Podcasts, is the episode's first row): the sheet is that high (PM_ROW_H x) */
+ #define PM_PAGE_EP_N 4            /* page 1 of a podcast episode (Go to Podcasts, Speed, Sleep Timer, A-B repeat) */
+-#define PM_PAGE_BOOK_N 4          /* page 1 of an audiobook part (Display Mode, Speed, Sleep Timer, A-B repeat) */
++#define PM_PAGE_BOOK_N 3          /* page 1 of an audiobook part (Display Mode, Speed, Sleep Timer, A-B repeat) */
+ #define PM_PAGE2_N 6              /* page 2's rows (the back header, Speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete) */
+ #define PM_PAGE_MODE_N 5          /* the Display Mode page's rows (the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode) */
+ #define PM_PAGE_MAX 6             /* the tallest page's rows */
+@@ -1264,9 +1264,9 @@
+ #define DM_W 296
+ #define DM_H 220
+ #define DM_R 12
+-#define DM_TOP 44
++#define DM_TOP 8
+ #define DM_BOTTOM 8
+-#define DM_SEC_H 272
++#define DM_SEC_H 236
+ #define DM_PAD 18
+ #define DM_TITLE_PX 36
+ #define DM_TITLE_PITCH 38
+diff --git a/patch/playmore.c b/patch/playmore.c
+index 5e97701..84ff272 100644
+--- a/patch/playmore.c
++++ b/patch/playmore.c
+@@ -72,21 +72,13 @@
+ #define PM_ALBUMS_WINDOW "m1plus_albums_page" /* our Albums page's window (tools/pod_pages.py ALBUMS) */
+ 
+ /* what each page shows, top to bottom, as indices into pm.row[]; the sheet is as high as its page's rows (PM_PAGE_N, PM_PAGE2_N) */
+-static const unsigned char pm_page[5][PM_PAGE_MAX] = {
+-    {4, 5, 2, PM_MODE, PM_MORE}, /* Look up album, Look up artist, Add to playlist, Display Mode, More */
+-    {PM_BACK, 1, PM_SLEEP, 0, PM_ART,
+-     6}, /* the back header, Playback speed, Sleep Timer, A-B repeat, Find Cover & Lyrics, Delete */
+-    {PM_GOEP, 1, PM_SLEEP,
+-     0}, /* page 1 of a podcast episode: Go to Podcasts, Playback speed, Sleep Timer, A-B repeat (the rows that mean nothing for an episode are hidden; no More page, so no Delete) */
+-    {PM_BACK, PM_TAPE, PM_VINYL, PM_VU,
+-     PM_LYR}, /* the Display Mode page: the back header, Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode */
+-    {PM_MODE, 1, PM_SLEEP,
+-     0}, /* page 1 of an audiobook part: Display Mode, Playback speed, Sleep Timer, A-B repeat (a part has no album or artist to look up, nor a playlist to join; no More page, so no Delete) */
+-};
+-static const unsigned char pm_rows[5] = {PM_PAGE_N, PM_PAGE2_N, PM_PAGE_EP_N, PM_PAGE_MODE_N, PM_PAGE_BOOK_N};
+-static const char *const pm_glass[5] = {
+-    "pc_sheet5", "pc_sheet6", "pc_sheet4", "pc_sheet5",
+-    "pc_sheet4"}; /* each set's own picture, as high as its rows (the bottom sheets' one family of panes, tools/mod_icons.py PC_SHEETS) */
++static const unsigned char pm_page[4][PM_PAGE_MAX] = {
++    {4, 5, 2, PM_MORE},
++    {PM_BACK, 1, PM_SLEEP, 0, PM_ART, 6},
++    {PM_GOEP, 1, PM_SLEEP, 0},
++    {1, PM_SLEEP, 0}};
++static const unsigned char pm_rows[4] = {PM_PAGE_N, PM_PAGE2_N, PM_PAGE_EP_N, PM_PAGE_BOOK_N};
++static const char *const pm_glass[4] = {"pc_sheet4", "pc_sheet6", "pc_sheet4", "pc_sheet3"};
+ 
+ static struct {
+     void *dlg, *lv, *sv, *bar,
+@@ -99,12 +91,9 @@ static struct {
+     int srv; /* the playing track is a server track (streamed or downloaded): Find Cover & Lyrics is not for it (its cover and lyrics have no local album or file to be saved under) */
+ } pm __attribute__((section(".scratch")));
+ 
+-/* The row set shown: 0 the first page, 1 the More page, 2 the first page of an episode, 3 the Display Mode page, 4 the first page
+- * of an audiobook part. An episode or part has no More page: whatever pm.page says, it is on its first page (or the Display Mode page). */
+ static int pm_set(void) {
+-    if (pm.page == 2) return 3;
+     if (pm.ep) return 2;
+-    if (pm.book) return 4;
++    if (pm.book) return 3;
+     return pm.page ? 1 : 0;
+ }
+ 
+@@ -155,15 +144,6 @@ static void pm_arrange(void) {
+         widget_set_sensitive(pm.row[PM_ART], online);
+     } else
+         widget_set_opacity(pm.row[PM_ART], 255);
+-    if (pm.page ==
+-        2) { /* Lyrics Mode needs lyric rows on Now Playing (ly_has_rows, the idle timer's test): looked at each time the page shows */
+-        int rows = ly_has_rows();
+-        widget_set_opacity(pm.row[PM_LYR], rows ? 255 : PM_ART_DIM);
+-        widget_set_sensitive(pm.row[PM_LYR], rows);
+-    } else
+-        widget_set_opacity(pm.row[PM_LYR], 255);
+-    if (pm.page) /* the one back header serves both pages: it names the page it heads */
+-        widget_set_tr_text(pm.back_label, pm.page == 2 ? "Display Mode" : "More");
+     /* a Subsonic stream (sbs_playing_stream: no file on the card) takes neither Add to playlist nor Delete: stock's Add to playlist would copy the record, whose path is the stream address with the login
+      * token, into a card playlist; stock's Delete would drop it from the queue and report a deleted song. Dimmed and insensitive; a downloaded track is a file and keeps both. The track is the one playing
+      * when the rows are laid out, and the handlers ask again at the tap (pm_stream_now): the sheet can stay open while the queue moves on to a stream. */
+@@ -203,61 +183,6 @@ static int pm_on_back(void *ctx, void *e) {
+     return RET_OK;
+ }
+ 
+-/* Display Mode (the row is pod_mode, page 1): the page of the four Now Playing looks (Cassette Mode, Vinyl Mode, VU Meter Mode, Lyrics Mode); its back header returns to page 1 (pm_on_back). */
+-static int pm_on_mode(void *ctx, void *e) {
+-    (void)e;
+-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
+-    pm.page = 2;
+-    pm_arrange();
+-    return RET_OK;
+-}
+-
+-/* Cassette Mode (the row is pod_tape): the landscape cassette page (patch/tape.c) over Now Playing. The page opens first and the sheet closes once it is up (a window below the top one, as Settings >
+- * Shanling Home closes the menu under the Settings page): a page that cannot open leaves the sheet as it was. */
+-
+-static int pm_on_tape(void *ctx, void *e) {
+-    (void)e;
+-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
+-    if (tape_open() == 0) window_close(ctx);
+-    return RET_OK;
+-}
+-
+-/* Vinyl Mode (the row is pod_vinyl): the turntable page (patch/vinyl.c), opened the same way: the page first, the sheet closed once it is up. */
+-
+-static int pm_on_vinyl(void *ctx, void *e) {
+-    (void)e;
+-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
+-    if (vinyl_open() == 0) window_close(ctx);
+-    return RET_OK;
+-}
+-
+-/* VU Meter Mode (the row is pod_vu): the needle meters page (patch/vupage.c), opened the same way: the page first, the sheet closed once it is up. */
+-
+-static int pm_on_vu(void *ctx, void *e) {
+-    (void)e;
+-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
+-    if (vupage_open() == 0) window_close(ctx);
+-    return RET_OK;
+-}
+-
+-/* Lyrics Mode (the row is pod_lyr): the full-screen lyrics page (patch/idlelyrics.c, the page the Idle Display timer opens), opened the same way: the page first, the sheet closed once it is up. Not for a
+- * track without lyric rows (the row is dimmed and insensitive then; this is the second look, and the rows are laid out again so that a track that changed under the open sheet shows it): the Album
+- * Cover fallback is the idle timer's, not this row's. Closing the sheet under the page sends stock's EVT_WINDOW_TO_FG to the window then on top, the lyrics page (stock's close, 0x696bc8..0x696c44:
+- * window_manager_get_top_window after the removal), not to Now Playing, whose handler would take the lyrics engine back (ly_refresh). */
+-
+-static int pm_on_lyr(void *ctx, void *e) {
+-    (void)e;
+-    if (!pm.dlg || ctx != pm.dlg) return RET_OK;
+-    if (!ly_has_rows()) {
+-        pm_arrange();
+-        return RET_OK;
+-    }
+-    if (idlelyrics_open_idle() == 0) window_close(ctx);
+-    return RET_OK;
+-}
+-
+-/* Go to Podcasts (the row is pod_goep): the Podcasts page (patch/podcasts.c podcasts_go: uncovered when it is below, else opened), the same order: the page first, the sheet closed once it is up. */
+-
+ static int pm_on_goep(void *ctx, void *e) {
+     (void)e;
+     if (!pm.dlg || ctx != pm.dlg) return RET_OK;
+@@ -705,10 +630,7 @@ static void pm_start(void *dlg) {
+     }
+     if (widget_count_children(pm.sv) != PM_ROWS) goto fail;
+     if (widget_set_tr_text(more_label, "More") != RET_OK) goto fail;
+-    if (widget_set_tr_text(back_label, "Display Mode") != RET_OK)
+-        goto fail; /* the Display Mode page's header text, tried here: pm_arrange sets the shown page's */
+     if (widget_set_tr_text(back_label, "More") != RET_OK) goto fail;
+-    if (widget_set_tr_text(mode_label, "Display Mode") != RET_OK) goto fail;
+     if (widget_set_tr_text(lyr_label, "Lyrics Mode") != RET_OK) goto fail;
+     if (widget_set_tr_text(speed_label, "Speed") != RET_OK)
+         goto fail; /* the stock "Multiple Speed" is wider than the room before the badges */
+@@ -725,14 +647,9 @@ static void pm_start(void *dlg) {
+         goto fail; /* after the stock one on the dialog (top comment) */
+     if (!widget_on(pm.row[PM_MORE], EVT_CLICK, pm_on_more, dlg)) goto fail;
+     if (!widget_on(pm.row[PM_BACK], EVT_CLICK, pm_on_back, dlg)) goto fail;
+-    if (!widget_on(pm.row[PM_TAPE], EVT_CLICK, pm_on_tape, dlg)) goto fail;
+-    if (!widget_on(pm.row[PM_VINYL], EVT_CLICK, pm_on_vinyl, dlg)) goto fail;
+     if (!widget_on(pm.row[PM_GOEP], EVT_CLICK, pm_on_goep, dlg)) goto fail;
+     if (!widget_on(pm.row[PM_ART], EVT_CLICK, pm_on_art, dlg)) goto fail;
+     if (!widget_on(pm.row[PM_SLEEP], EVT_CLICK, pm_on_sleep, dlg)) goto fail;
+-    if (!widget_on(pm.row[PM_MODE], EVT_CLICK, pm_on_mode, dlg)) goto fail;
+-    if (!widget_on(pm.row[PM_LYR], EVT_CLICK, pm_on_lyr, dlg)) goto fail;
+-    if (!widget_on(pm.row[PM_VU], EVT_CLICK, pm_on_vu, dlg)) goto fail;
+     pm.back_label = back_label;
+     if (!widget_on(pm.row[GO_ALBUM], EVT_CLICK, pm_on_lookup_album, dlg)) goto fail;
+     if (!widget_on(pm.row[GO_ARTIST], EVT_CLICK, pm_on_lookup_artist, dlg)) goto fail;
+diff --git a/tools/pod_dailymix.py b/tools/pod_dailymix.py
+index de039f6..1b56542 100644
+--- a/tools/pod_dailymix.py
++++ b/tools/pod_dailymix.py
+@@ -18,9 +18,9 @@ DM_BUSY_X = 293 - DM_BUSY_PX // 2                                  # 285: centre
+ DM_HEAD_TOP, DM_HEAD_H, DM_HEAD_PX, DM_HEAD_X = 17, 22, 20, 10     # the shelf's header (SH_HEAD_*), but narrower: it stops before the busy mark
+ DM_HEAD_W = DM_BUSY_X - DM_BUSY_GAP - DM_HEAD_X                    # 269 (the shelf's is 300)
+ DM_BUSY_Y = DM_HEAD_TOP + (DM_HEAD_H - DM_BUSY_PX) // 2              # 20: the canvas centred on the header's text line
+-DM_TOP = DM_HEAD_TOP + DM_HEAD_H + 5          # 44: the card's top (SH_TOP)
++DM_TOP = 8
+ DM_BOTTOM = 8                                 # air under the card; the Recently Played header's ink is 20 px into its section, so 28 px between card and header ink
+-DM_SEC_H = DM_TOP + DM_H + DM_BOTTOM          # 272
++DM_SEC_H = DM_TOP + DM_H + DM_BOTTOM          # 236
+ DM_PAD = 18                                   # text inset from the card's left edge
+ DM_TITLE_PX, DM_TITLE_PITCH = 36, 38          # the two title lines (label boxes DM_TITLE_PITCH high, text middle-aligned)
+ DM_SUB_PX, DM_SUB_PITCH, DM_SUB_LINES = 16, 20, 2
+diff --git a/tools/pod_keyboard.py b/tools/pod_keyboard.py
+index e44754f..61ab30b 100644
+--- a/tools/pod_keyboard.py
++++ b/tools/pod_keyboard.py
+@@ -16,7 +16,7 @@ KB_PAD, KB_PITCH, KB_KH, KB_KW, KB_GAP = 6, 44, 36, 29, 3
+ KB_FN_W, KB_MODE_W, KB_NUM_KW = 40, 74, 41   # shift / delete / #+=; 123 / ABC and Search; the keys of the third row on the 123 and #+= pages
+ KB_EDGE = 2                                  # the left margin of a full row (the right one is 1)
+ KB_LANG_W = 40                               # the language key of row four (only with more than one keyboard enabled): the space key gives it the room
+-KB_KEYS = 26                                 # char key widgets (the letter pages need 26: 10 + 9 + 7)
++KB_KEYS = 33                                 # char key widgets (the letter pages need 26: 10 + 9 + 7)
+ KB_MAX = 63                                  # bytes of text
+ 
+ # Colours: white and grey only, no accent anywhere.
+diff --git a/tools/pod_pages.py b/tools/pod_pages.py
+index 3b56a25..e3e2db1 100644
+--- a/tools/pod_pages.py
++++ b/tools/pod_pages.py
+@@ -1115,7 +1115,6 @@ RELNOTES = Page('m1plus_relnotes', 'm1plus_relnotes_page', 'Release Notes', kind
+ 
+ # Settings > Now Playing: the cassette's look. Theme shows its value (Normal, Chrome or Metal) at the right and opens a picker; the choice is saved and the Tape page reads it when it opens.
+ NPSET_PAGE = Page('m1plus_npset', 'm1plus_npset_page', 'Now Playing', layout=[
+-    Row('Display Mode', ACT_PAGE, DISPMODE_PAGE_INDEX),
+     Row('Idle Display', ACT_IDLE, IDLE_PAGE_INDEX),
+     Note('Shown after 10 seconds on Now Playing.'),
+     GAP,
+@@ -1129,21 +1128,13 @@ NPSET_PAGE = Page('m1plus_npset', 'm1plus_npset_page', 'Now Playing', layout=[
+ DISPMODE_PAGE = Page('m1plus_dispmode', 'm1plus_dispmode_page', 'Display Mode', layout=[
+     Row('Keep Screen On', ACT_NPAWAKE),
+     Note('Keeps the screen on while playing in a display mode.', lines=2),
+-    Hdr('Cassette Mode'),
+-    Row('Theme', ACT_CTHEME, THEME_PAGE_INDEX),
+-    Hdr('Vinyl Mode'),
+-    Row('Record', ACT_VREC, RECORD_PAGE_INDEX),
+-    Row('Base', ACT_VTHEME, VTHEME_PAGE_INDEX),
+ ])
+ # Settings > Now Playing > Idle Display: the picker (a check on the chosen row). Off is stock's Cover mode switch off (the byte 0xa0a1c5, [SYSSET] COVERMODE); the others turn it on and say where the
+ # timed view goes (patch/bigcover.c idle_set; the destination is /mnt/data/m1plus/nowplaying-idle: "0\n" Album Cover, "1\n" Cassette, "2\n" Vinyl, "3\n" Lyrics, "4\n" VU Meter).
+ IDLE_PAGE = Page('m1plus_idleview', 'm1plus_idleview_page', 'Idle Display', layout=[
+     Row('Off', ACT_IDLESET, 0),
+     Row('Album Cover', ACT_IDLESET, 1),
+-    Row('Cassette', ACT_IDLESET, 2),
+-    Row('Vinyl', ACT_IDLESET, 3),
+     Row('Lyrics', ACT_IDLESET, 4),
+-    Row('VU Meter', ACT_IDLESET, 5),
+     Note('Shown after 10 seconds on Now Playing.'),
+ ])
+ # Settings > Now Playing > Lyrics Text Size: the picker (a check on the chosen row); the choice is /mnt/data/m1plus/nowplaying-lyrics-size ("0\n" Small 22 px, "1\n" Medium 26 px, "2\n" Large 30 px, the default).
