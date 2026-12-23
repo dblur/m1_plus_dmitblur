@@ -1,6 +1,6 @@
 # shanling m1+ by dmitblur
 
-**[Скачать RU6 для Shanling M1 Plus — update.bin, 58,5 МиБ](https://github.com/dblur/m1-_dmitblur/raw/refs/heads/main/update.bin)** · [SHA-256](SHA256SUMS) · [Как установить](#сборка-и-установка)
+**[Скачать RU6 для Shanling M1 Plus — update.bin, 58,5 МиБ](https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin)** · [SHA-256](SHA256SUMS) · [Как установить](#сборка-и-установка)
 
 **shanling m1+ by dmitblur** — доработанная русская версия неофициальной прошивки [M1+ Music](https://github.com/imfing/m1plus-music) от [imfing](https://github.com/imfing). За основу взят [релиз 1.13.0](https://github.com/imfing/m1plus-music/tree/1.13.0), построенный на заводской прошивке Shanling V2.3.
 
@@ -213,7 +213,7 @@ AutoEq, радио, Subsonic, подкасты, книги и поиск обл�
 
 Установка сторонней прошивки может привести к потере данных или отказу загрузки. Сохраните резервную копию карты и рабочий образ. Если у вас нет способа восстановить устройство, отложите установку.
 
-[Скачайте готовую RU6](https://github.com/dblur/m1-_dmitblur/raw/refs/heads/main/update.bin). Для установки нужен только файл `update.bin`. Если хотите собрать прошивку самостоятельно, см. [инструкцию по сборке](BUILD.md). Изменения и результаты проверок описаны в [заметках о выпуске](RELEASE.md).
+[Скачайте готовую RU6](https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin). Для установки нужен только файл `update.bin`. Если хотите собрать прошивку самостоятельно, см. [инструкцию по сборке](BUILD.md). Изменения и результаты проверок описаны в [заметках о выпуске](RELEASE.md).
 
 1. Проверьте модель плеера и сравните SHA-256 файла с [контрольной суммой](SHA256SUMS). На macOS в папке с загрузкой выполните `shasum -a 256 update.bin`. Если сумма отличается, не устанавливайте файл.
 2. Выключите плеер, извлеките карту и скопируйте **update.bin** в её корень. Сохраните прежний файл отдельно. Вставьте карту в выключенный плеер.
