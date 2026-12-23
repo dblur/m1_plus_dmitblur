@@ -1,4 +1,4 @@
-# Сборка RU6
+# shanling m1+ by dmitblur · сборка RU6
 
 Проверено на macOS arm64 с Python 3.12, Git и SquashFS Tools 4.7.2 с поддержкой LZO. Нужны команды `mksquashfs` и `unsquashfs` в PATH, tar и около 2 ГБ свободного места. Для компиляции MIPS используется Zig 0.13.0 из пакета ziglang. Запускайте команды из корня проекта.
 

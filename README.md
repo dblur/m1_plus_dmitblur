@@ -1,4 +1,4 @@
-# Shanling M1 Plus RU6
+# shanling m1+ by dmitblur
 
 Русская модификация [M1+ Music 1.13.0](https://github.com/imfing/m1plus-music/tree/1.13.0) на базе заводской прошивки V2.3. Подходит только для **Shanling M1 Plus (M1+)**. Независимый проект, не связанный с производителем.
 
