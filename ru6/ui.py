@@ -95,7 +95,7 @@ for n in ('playing_page','m1plus_radionp'):
  save(n,r)
 p=raw/'strings/ru_RU.bin'
 items=dict(T.load(p))
-items.update({'Track info':'Сведения'})
+items.update({'Composers':'Исполнители','Track info':'Сведения'})
 for key in ('bootvol_memory','navigation_all','player_abrepeat','playmode_shuffle',
             'pset_digital','sset_netservice','sset_system','system_scrotate','usbmode_storge'):
  value=items[key].strip()

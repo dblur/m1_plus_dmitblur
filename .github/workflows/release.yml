@@ -1,13 +1,13 @@
 name: Publish firmware
 on:
   push:
-    tags: ['v6.1.0']
+    tags: ['v6.1.1']
   workflow_dispatch:
 permissions:
   contents: write
 jobs:
   release:
-    if: github.ref == 'refs/tags/v6.1.0'
+    if: github.ref == 'refs/tags/v6.1.1'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -15,6 +15,6 @@ jobs:
           persist-credentials: false
       - run: |
           sha256sum -c SHA256SUMS
-          gh release create "$GITHUB_REF_NAME" update.bin SHA256SUMS --verify-tag --title "Shanling M1 Plus · 6.1.0" --notes-file RELEASE.md
+          gh release create "$GITHUB_REF_NAME" update.bin SHA256SUMS --verify-tag --title "Shanling M1 Plus · 6.1.1" --notes-file RELEASE.md
         env:
           GH_TOKEN: ${{ github.token }}

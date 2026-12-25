@@ -1,16 +1,16 @@
-<p align="center"><img src="assets/readme/hero.svg" width="100%" alt="Shanling M1+ by dmitblur — 6.1.0"></p>
+<p align="center"><img src="assets/readme/hero.svg" width="100%" alt="Shanling M1+ by dmitblur — 6.1.1"></p>
 
 <p align="center">
-  <a href="https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin"><img width="206" src="assets/readme/download.svg" alt="Скачать 6.1.0 · update.bin"></a>
+  <a href="https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin"><img width="206" src="assets/readme/download.svg" alt="Скачать 6.1.1 · update.bin"></a>
   <a href="#сборка-и-установка"><img width="206" src="assets/readme/install.svg" alt="Как установить"></a>
   <a href="#интерфейс-ru6"><img width="206" src="assets/readme/gallery.svg" alt="Галерея из 18 экранов"></a>
 </p>
 
 <p align="center">
-  <strong>Только для Shanling M1 Plus</strong> · update.bin · 58,5 МиБ · <a href="SHA256SUMS">SHA-256</a> · <a href="RELEASE.md">Проверки 6.1.0</a>
+  <strong>Только для Shanling M1 Plus</strong> · update.bin · 58,5 МиБ · <a href="SHA256SUMS">SHA-256</a> · <a href="RELEASE.md">Проверки 6.1.1</a>
 </p>
 
-**Shanling M1+ by dmitblur** — русская модификация неофициальной прошивки [M1+ Music 1.13.0](https://github.com/imfing/m1plus-music/tree/1.13.0) от [imfing](https://github.com/imfing) на базе заводской V2.3. В [версии 6.1.0](CHANGELOG.md) появились индикация громкости на погашенном экране, подсветка по заряду и прокрутка к текущему треку. Проект независимый и не связан с производителем.
+**Shanling M1+ by dmitblur** — русская модификация неофициальной прошивки [M1+ Music 1.13.0](https://github.com/imfing/m1plus-music/tree/1.13.0) от [imfing](https://github.com/imfing) на базе заводской V2.3. В [версии 6.1.1](CHANGELOG.md) появились индикация громкости на погашенном экране, подсветка по заряду и прокрутка к текущему треку. Проект независимый и не связан с производителем.
 
 В версии dmitblur появились русская клавиатура с 33 буквами, поиск с учётом Е и Ё, обложки на карточке «Микса дня» и единая заставка. Переработаны главное меню и экран воспроизведения.
 
@@ -184,7 +184,7 @@ AutoEq, радио, Subsonic, подкасты, книги и поиск обл�
 
 Поиск и настройки объединены в одну овальную панель. С главной убраны заголовок M1+ Music и лишняя кнопка возврата. В «Сейчас играет» стрелка и индикаторы страниц находятся над обложкой. На включении и выключении показывается одна волна на чёрном фоне. Встроенная заставка имеет приоритет, файл `boot-logo.jpg` на карте игнорируется.
 
-В версии 6.1.0 у исполнителей и композиторов отдельные подписи. Из RU6 убраны представление Pod, кассета, винил, VU-метр и меню «Режим экрана». Подкасты и полноэкранный текст остались.
+В 6.1.1 вернули подпись «Исполнители». Из RU6 убраны представление Pod, кассета, винил, VU-метр и меню «Режим экрана». Подкасты и полноэкранный текст остались.
 
 Описание составлено по коду и ресурсам RU6, а также по документации M1+ Music 1.13.0 — [управление](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/guide.md), [медиатека](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/library-guide.md), [сетевые функции](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/features-guide.md), [эквалайзер](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/equalizer-guide.md) и [настройки](https://github.com/imfing/m1plus-music/blob/1.13.0/docs/settings-guide.md). В исходном руководстве встречаются отличия от RU6. Доступность внешних каталогов зависит от региона и работы сервисов.
 
@@ -235,12 +235,12 @@ AutoEq, радио, Subsonic, подкасты, книги и поиск обл�
 ## Сборка и установка
 
 <p align="center">
-  <a href="https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin"><img width="206" src="assets/readme/download.svg" alt="Скачать 6.1.0"></a>
+  <a href="https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin"><img width="206" src="assets/readme/download.svg" alt="Скачать 6.1.1"></a>
 </p>
 
 Установка сторонней прошивки может привести к потере данных или отказу загрузки. Сохраните резервную копию карты и рабочий образ. Если у вас нет способа восстановить устройство, отложите установку.
 
-[Скачайте версию 6.1.0](https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin). Для установки нужен только файл `update.bin`. Если хотите собрать прошивку самостоятельно, см. [инструкцию по сборке](BUILD.md). Изменения и результаты проверок описаны в [заметках о выпуске](RELEASE.md).
+[Скачайте версию 6.1.1](https://github.com/dblur/m1_plus_dmitblur/raw/refs/heads/main/update.bin). Для установки нужен только файл `update.bin`. Если хотите собрать прошивку самостоятельно, см. [инструкцию по сборке](BUILD.md). Изменения и результаты проверок описаны в [заметках о выпуске](RELEASE.md).
 
 1. Проверьте модель плеера и сравните SHA-256 файла с [контрольной суммой](SHA256SUMS). На macOS в папке с загрузкой выполните `shasum -a 256 update.bin`. Если сумма отличается, не устанавливайте файл.
 2. Выключите плеер, извлеките карту и скопируйте **update.bin** в её корень. Сохраните прежний файл отдельно. Вставьте карту в выключенный плеер.
