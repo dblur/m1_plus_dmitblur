@@ -14,6 +14,11 @@ def save(n,r):
  p.write_bytes(b);keep(p)
 def load(n):return W.parse((ui/(n+'.bin')).read_bytes())
 for k in ['check','chev']:pod_settings._ink[k]=Image.open(img/('pod_'+k+'.png')).getchannel('A').getbbox()
+# Settings rows and the generated C action table must use the same indices.
+for page,key in [(pages.LIBRARY_PAGE,'Follow current song'),(pages.BATTERY_PAGE,'Beside battery'),(pages.LED_PAGE,'Charge gradient')]:
+ layout=pod_ui.build_page(page)
+ assert key.encode() in W.serialize(layout)
+ save(page.key,layout)
 from splash import install
 for path in install(img, P('ru6/wave.png')):
  keep(path)
@@ -90,7 +95,14 @@ for n in ('playing_page','m1plus_radionp'):
  save(n,r)
 p=raw/'strings/ru_RU.bin'
 items=dict(T.load(p))
-items.update({'Composers':'Исполнители','Track info':'Сведения'})
+items.update({'Track info':'Сведения'})
+for key in ('bootvol_memory','navigation_all','player_abrepeat','playmode_shuffle',
+            'pset_digital','sset_netservice','sset_system','system_scrotate','usbmode_storge'):
+ value=items[key].strip()
+ items[key]=value[0].upper()+value[1:]
+items.update({'sset_atmosphereled':'Подсветка LED',
+              'playset':'Воспроизведение',
+              'ru_empty_first':'Батарея разряжена.', 'Beside battery':'Заряд рядом', 'Charge gradient':'Цвет по заряду', 'Follow current song':'К треку в списке'})
 p.write_bytes(T.serialize(sorted(items.items())))
 removed=['release/assets/default/raw/ui/m1plus_'+n+'.bin' for n in ('ipod','tape','tapetheme','vinyl','vinyl_white','vinylrec','vinyltheme','vu','dispmode')]
 (d/'changes.json').write_text(json.dumps([paths,new,removed]))

@@ -43,7 +43,7 @@ with tempfile.TemporaryDirectory() as tmp:
  print('rootfs',sq.stat().st_size,'stock',len(src[B.ROOT]))
  assert sq.stat().st_size<=len(src[B.ROOT])
  root=sq.read_bytes().ljust(len(src[B.ROOT]),b'\0')
- tag=b'V2.1zRUH'
+ tag=b'V2.1zRUM'
  blob=B.write_package(stock,src,ofs,root,tag)
  dst,offsets=B.inspect(blob,tag)
  assert offsets==ofs and dst[B.KERNEL]==src[B.KERNEL] and len(blob)==len(stock)

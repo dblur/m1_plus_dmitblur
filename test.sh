@@ -30,3 +30,5 @@ PY
 python ru6/check_ru.py
 python ru6/check_extra.py
 python upstream/test/patch.py "$PWD/ru6" home keyspower coverflow search/embed_tests keyboard/password_tests albums/taps_list_tests dailymix/job_tests dailymix/library_tests dailymix/draw_tests
+python ru6/check_glance.py
+python upstream/test/patch.py "$PWD/ru6" volume battery tracklamp/hook_tests tracklamp/colour_tests tracklamp/theme_tests tracklamp/pause_tests tracklamp/setting_tests artists/artists_tests

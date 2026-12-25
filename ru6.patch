@@ -839,3 +839,582 @@ index 3b56a25..e3e2db1 100644
      Note('Shown after 10 seconds on Now Playing.'),
  ])
  # Settings > Now Playing > Lyrics Text Size: the picker (a check on the chosen row); the choice is /mnt/data/m1plus/nowplaying-lyrics-size ("0\n" Small 22 px, "1\n" Medium 26 px, "2\n" Large 30 px, the default).
+--- a/tools/pod_pages.py
++++ b/tools/pod_pages.py
+@@ -70,6 +70,9 @@
+ ACT_PCDIR = 137    # value row (Settings > Library > Podcasts): Podcast Directory, Apple Podcasts (the default) or Podcast Index, where the search and the lookup of a show's id go; opens its picker page (arg = the page index; patch/podcasts.c pcdir_setting). Dimmed and inert while Podcast Discover is off. File /mnt/data/m1plus/podcast-directory
+ ACT_PCDIRSET = 138 # picker row (Podcast Directory): choose Apple Podcasts (arg 0) or Podcast Index (arg 1); a check shows on the chosen row (patch/podcasts.c pcdir_set)
+ ACT_PCSEARCH = 34  # switch row (Settings > Library > Podcasts): Podcast Discover, on by default; off hides Discover and the search level (patch/podcasts.c pcsearch_toggle, /mnt/data/m1plus/podcast-online-search)
++ACT_SIDE = 230
++ACT_CHGLAMP = 231
++ACT_FOLLOWSONG = 232
+ ACT_PCDEL = 229  # switch row (Settings > Library > Podcasts): Auto-Delete Played, off by default; on removes a downloaded episode played to the end once the player moves on (patch/podcasts.c pcdel_toggle, patch/pcmodel.c pc_autodel, /mnt/data/m1plus/podcast-delete-played)
+ ACT_BOOKS = 144   # open the Audiobooks page: the books in /mnt/mmc/Audiobooks and their parts (patch/bkpage.c books_open)
+ ACT_FOLDERS = 37  # open the Folders page: the card's folders and audio files in our list (patch/folders.c; arg = HOME_FOLDER, where a window that will not open falls back to the stock folder_page)
+@@ -226,7 +229,7 @@
+ ACT_PDLABELS = 209    # switch row (Settings > Appearance): Control Labels, on by default; off hides the Control Center tile captions (patch/pulldown.c pd_labels_toggle, /mnt/data/m1plus/pulldown-labels)
+ _ACTS = [v for k, v in globals().items() if k.startswith('ACT_')]
+ assert len(set(_ACTS)) == len(_ACTS), 'two ACT_* share an id (patch/m1plus.c mirrors them)'
+-SWITCH_ACTIONS = (ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_PCDEL, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPSHRINK, ACT_NPAWAKE)
++SWITCH_ACTIONS = (ACT_SIDE, ACT_CHGLAMP, ACT_FOLLOWSONG, ACT_ASPLIT, ACT_GSPLIT) + ASSEP_ACTIONS + GSSEP_ACTIONS + (ACT_STANDBY, ACT_STARTUP, ACT_LANDSCAPE, ACT_KB_EN, ACT_KB_FR, ACT_KB_ZH, ACT_PCSEARCH, ACT_PCDEL, ACT_BATTPCT, ACT_PEQ_SWITCH, ACT_AZRAIL, ACT_AZHEAD, ACT_LOCKON, ACT_LOCKTIME, ACT_VOLKEYS, ACT_LEDFOLLOW, ACT_SCROBBLE, ACT_LBAUTO, ACT_GAPLESS, ACT_FOLDERSKIP, ACT_DIGITAL, ACT_FOLDERCOVER, ACT_BOOTMEM, ACT_MONO, ACT_BATTHIST, ACT_NPSHRINK, ACT_NPAWAKE)
+ SWITCH_ACTIONS += (ACT_ROTATE, ACT_CARMODE, ACT_NETAIR, ACT_NETDLNA, ACT_LUAUTO, ACT_SWAPKEYS, ACT_SEEKKEYS, ACT_VOLTAP, ACT_LISTENS, ACT_PDLABELS, ACT_XFADEAUTO, ACT_XFADESET, ACT_CFBAR)
+ NO_CHEVRON_ACTIONS = (ACT_PLAYER, ACT_SHUFFLE, ACT_REGEN)   # rows that play or act in place (a switch or a value row has none either)
+ VALUE_ACTIONS = (ACT_ASPAGE, ACT_GSPAGE, ACT_PCDIR, ACT_CTHEME, ACT_VREC, ACT_VTHEME, ACT_CCLIST, ACT_SFOLD, ACT_BG, ACT_ACCENT, ACT_REGION, ACT_PEQ, ACT_PEQ_PRESETS, ACT_PEQ_TENBAND, ACT_CHGLIM, ACT_BHPAGE, ACT_LOCKSTYLE, ACT_IDLE, ACT_LYRSIZE, ACT_CFSTART, ACT_NEXTALBUM, ACT_NDVALUE, ACT_LIGHT, ACT_LED, ACT_KEYLOCK, ACT_TAPWAKE, ACT_SHUTDOWN, ACT_LB, ACT_LF, ACT_SCROBPAGE, ACT_PLAYMODE, ACT_MEMPLAY, ACT_GAIN, ACT_REPLAYGAIN, ACT_DSD, ACT_USBVOL, ACT_MAXVOL, ACT_BOOTVOL, ACT_BALANCE, ACT_RGBROW, ACT_XFEED, ACT_XFADE, ACT_NPPOS)    # rows with a grey value at the right, left of the chevron (the widget pod_value<row>); they open a picker page (arg = its page index)
+@@ -1047,6 +1050,7 @@
+     Row('Split Artists', ACT_ASPAGE, ASPLIT_PAGE_INDEX),   # On or Off; opens the Split Artists page
+     Row('Split Genres', ACT_GSPAGE, GSPLIT_PAGE_INDEX),   # On or Off; opens the Split Genres page
+     Hdr('List Navigation'),
++    Row('Follow current song', ACT_FOLLOWSONG),
+     Row('Index Rail', ACT_AZRAIL),
+     Row('Section Headers', ACT_AZHEAD),
+     Note('Songs, Artists, Albums and Radio lists'),
+@@ -1238,6 +1242,7 @@
+ CHGLIMIT_VALUES = (80, 85, 90, 95, 100)   # patch/charging.h CHG_MIN .. CHG_OFF by CHG_STEP
+ BATTERY_PAGE = Page('m1plus_battery', 'm1plus_battery_page', 'Battery', layout=[
+     Row('Battery Percentage', ACT_BATTPCT),
++    Row('Beside battery', ACT_SIDE),
+     Note('The exact charge beside the battery icon'),
+     Row('Charge Limit', ACT_CHGLIM, CHGLIMIT_PAGE_INDEX),
+     Note('Applies while the player is on'),
+@@ -1300,7 +1305,7 @@
+     Row('LED Light', ACT_LED, LED_PAGE_INDEX),
+ ])
+ LED_VALUES = ('Off', 'Green', 'Blue', 'Dynamic')
+-LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Note('The light is off while the screen is off'), Row('Theme', ACT_RGBROW, RGB_THEME_PAGE_INDEX)])
++LED_PAGE = Page('m1plus_ledlight', 'm1plus_ledlight_page', 'LED Light', layout=[Row(v, ACT_LEDSET, i) for i, v in enumerate(LED_VALUES)] + [GAP, Row('Follow Screen', ACT_LEDFOLLOW), Row('Charge gradient', ACT_CHGLAMP), Row('Theme', ACT_RGBROW, RGB_THEME_PAGE_INDEX)])
+ # LED Light > Dynamic (patch/tracklamp.c, docs/modules/display.md "Sample Rate"): the theme, a check on the chosen one, in two cards, Ambient above Sample Rate (a row's argument is its theme, not its place). The Sample Rate card's four show the playing track's sample rate as a colour
+ # (steady, or moving in brightness; the note above the cards describes the chosen theme's colours); the Ambient card's two are colours of their own. The themes are numbered patch/tracklamp.h's TL_REFERENCE .. TL_OCEAN (Reference, the default, is 0).
+ RGB_THEMES = ('Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse', 'Candle', 'Wave')
+--- a/patch/home.h
++++ b/patch/home.h
+@@ -173,6 +173,9 @@
+                              const char *data); /* path + ".tmp", fsync, rename, directory fsync; 0 = done */
+ extern int home_set_digit(const char *file, int v,
+                           int max); /* "v\n" atomically for 0 <= v <= max <= 9: v, or -1 (out of range, not written) */
++int follow_song(void);
++int side_pct(void);
++int charge_lamp(void);
+ extern int set_read(const char *path, int def); /* a one-character setting file: "x" or "x\n" gives x, else def */
+ extern void home_menu_opened(void *win, int settings, int entry);
+ extern void
+--- a/patch/m1plus.c
++++ b/patch/m1plus.c
+@@ -598,6 +598,22 @@
+ GS_SEP_FN(3)
+ GS_SEP_FN(7)
+ 
++/* Cache the flags because the LED hook runs on every idle pass. */
++#define RU_SWITCH(fn, path) \
++    static int fn##_saved = -1; \
++    int fn(void) { \
++        if (fn##_saved < 0) fn##_saved = set_read("/mnt/data/m1plus/" path, '0') == '1'; \
++        return fn##_saved; \
++    } \
++    static int fn##_toggle(void) { \
++        int v = home_set_digit("/mnt/data/m1plus/" path, !fn(), 1); \
++        if (v >= 0) fn##_saved = v; \
++        return v; \
++    }
++RU_SWITCH(side_pct, "battery-side")
++RU_SWITCH(charge_lamp, "charge-gradient")
++RU_SWITCH(follow_song, "follow-song")
++
+ static const struct pod_switch {
+     int action;
+     int (*state)(void), (*toggle)(void);
+@@ -609,6 +625,9 @@
+     {ACT_KB_ZH, kb_zh_setting, kb_zh_toggle},
+     {ACT_PCSEARCH, pcsearch_setting, pcsearch_toggle},
+     {ACT_PCDEL, pcdel_setting, pcdel_toggle},
++    {ACT_SIDE, side_pct, side_pct_toggle},
++    {ACT_CHGLAMP, charge_lamp, charge_lamp_toggle},
++    {ACT_FOLLOWSONG, follow_song, follow_song_toggle},
+     {ACT_BATTPCT, battpct_setting, battpct_toggle},
+     {ACT_BATTHIST, bh_setting, bh_toggle},
+     {ACT_NPSHRINK, np_shrink_setting, np_shrink_toggle},
+--- a/patch/albums.c
++++ b/patch/albums.c
+@@ -1272,6 +1272,20 @@
+     al_rail();
+     al.dir = 1;
+     al.fg = 1;
++    if (!al.src && !al.artist_row && al.count && follow_song() && mclGetPlayStatus() == 2) {
++        void *song = cc_playing();
++        if (song && *cc_str(song, REC_ALBUM)) {
++            unsigned key = cc_album_key(song);
++            for (unsigned i = 0; i < al.count; ++i) {
++                void *row = cc_row(al.albums, al.order, i);
++                if (row && cc_album_key(row) == key) {
++                    int y = al_cell_y(i) - 80, max = al_max_scroll();
++                    widget_set_prop_int(al.sv, "yoffset", y < 0 ? 0 : y > max ? max : y);
++                    break;
++                }
++            }
++        }
++    }
+     al.noscroll = grid_scroll_bind(al.sv, al_on_scroll, al.small, &al.title_on);
+     al_kick();
+     al_build_later();
+--- a/patch/artists.c
++++ b/patch/artists.c
+@@ -891,6 +891,16 @@
+     az_bind_rail(&ar.al, ar_on_rail, ar_on_rail_paint);
+     ar_mode_show();
+     ar_load(0);
++    if (!ar.src && ar.cls == CLASS_ARTISTS && ar.count && follow_song() && mclGetPlayStatus() == 2) {
++        const char *artist = cc_str(cc_playing(), REC_ARTIST);
++        for (unsigned i = 0; *artist && i < ar.count; ++i) {
++            if (!cc_nocase(ar_name(deque_at(ar.artists, ar_stock(i))), artist)) {
++                int y = az_row_y(&ar.al, i) - 100, max = az_max_scroll(&ar.al);
++                widget_set_prop_int(ar.sv, "yoffset", y < 0 ? 0 : y > max ? max : y);
++                break;
++            }
++        }
++    }
+     if (ar.src && ar.src->gen) ar.gen_timer = timer_add(ar_on_gen, (void *)0, LS_GEN_MS);
+     return 0;
+ }
+--- a/patch/tracklamp.c
++++ b/patch/tracklamp.c
+@@ -19,7 +19,7 @@
+ int disp_led_set(int mode);
+ int disp_follow(void);
+ 
+-enum { TL_NONE, TL_PLAY, TL_PAUSE }; /* tl.mode: the lamp is stock's; the theme plays; the fade after a pause */
++enum { TL_NONE, TL_PLAY, TL_PAUSE, TL_CHARGE }; /* tl.mode: the lamp is stock's; the theme plays; the fade after a pause */
+ 
+ static struct {
+     int setting; /* 0 unread, else the saved character - '0' + 1 (1 off, 2 .. TL_THEMES + 1 a theme) */
+@@ -278,7 +278,18 @@
+ static void tl_poll(unsigned now) {
+     unsigned rate = 0;
+     int status = 0;
+-    if (access(KILL_SD, F_OK) == 0 || (disp_follow() && !m1_screen_lit()) || rd_running()) {
++    if (charge_lamp() && !m1_screen_lit() && *(volatile int *)POWER_EXT == 1 &&
++        !(*(volatile int *)POWER_USBSTATE == 2 && *(volatile char *)POWER_FLAG == 1 && *(volatile int *)USBDAC_CHARGEFLAG == 0) &&
++        *(volatile int *)PMUCHARGE_STATUS != 2 && access(KILL_SD, F_OK) != 0) {
++        int level = *(volatile int *)POWER_CAPACITY;
++        if (level >= 0 && level <= 100) {
++            tl.mode = TL_CHARGE;
++            tl_show(tl_rgb(100 - level, level, 0), 100);
++            return;
++        }
++    }
++    if (tl.mode == TL_CHARGE) tl_release();
++    if (!tl_setting() || access(KILL_SD, F_OK) == 0 || (disp_follow() && !m1_screen_lit()) || rd_running()) {
+         tl_release();
+         return;
+     }
+@@ -299,7 +310,7 @@
+ 
+ static void tl_draw(unsigned now) {
+     unsigned colour, scale, paused;
+-    if (tl.mode == TL_NONE) return;
++    if (tl.mode == TL_NONE || tl.mode == TL_CHARGE) return;
+     if (tl.mode == TL_PLAY) tl.elapsed += now - tl.last;
+     colour = tl_frame(&scale);
+     if (tl.mode == TL_PAUSE) { /* down to a fifth in TL_FADE_MS, then the lamp is let go TL_PAUSE_MS after the pause */
+@@ -314,6 +325,7 @@
+ }
+ 
+ static unsigned tl_period(unsigned now) {
++    if (tl.mode == TL_CHARGE) return TL_IDLE_MS;
+     if (tl.mode == TL_NONE) return tl.active ? TL_POLL_MS : TL_IDLE_MS; /* (active: a release is still owed) */
+     if (tl.mode == TL_PLAY) return tl_setting() - 1 == TL_REFERENCE ? TL_POLL_MS : TL_FAST_MS;
+     return tl.mode == TL_PAUSE && now - tl.pause_at < TL_FADE_MS ? TL_FAST_MS : TL_POLL_MS;
+@@ -322,7 +334,7 @@
+ static int tl_tick(const void *timer) {
+     unsigned now = (unsigned)time_now_ms(), want;
+     (void)timer;
+-    if (!tl_setting()) { /* turned off: tl_led_set gave the lamp back, or this timer does (it lives until the lamp is back) */
++    if (!tl_setting() && !charge_lamp()) { /* turned off: tl_led_set gave the lamp back, or this timer does (it lives until the lamp is back) */
+         tl_release();
+         if (tl.active && tl.period == TL_POLL_MS) return RET_REPEAT;
+         tl.period = TL_POLL_MS; /* (a release still owed is tried at the slow pace, whatever the theme's was) */
+@@ -347,7 +359,7 @@
+  * so the lamp does not wait up to TL_IDLE_MS. */
+ int tl_play_status(void) {
+     int status = mclGetPlayStatus(), cue;
+-    if (!tl_setting() && !tl.active) return status; /* (tl.active with the setting off: a release is still owed) */
++    if (!tl_setting() && !tl.active && !charge_lamp()) return status; /* (tl.active with the setting off: a release is still owed) */
+     cue = (status == 2) | m1_screen_lit() << 1;
+     if (tl.timer && tl.period == TL_IDLE_MS && (cue & ~tl.cue)) m1_timer_stop(&tl.timer);
+     tl.cue = cue;
+--- a/patch/battery.c
++++ b/patch/battery.c
+@@ -61,6 +61,20 @@
+     return v < BP_EMPTY_UV;
+ }
+ 
++/* Only the five consecutive low-voltage readings in on_wm_idle_status.
++ * msginfo type 2 takes its second line at context + 0x208. */
++int ru_empty_dialog(const char *path, void *ctx) {
++    char *first = (char *)ctx + 8;
++    char msg[96] = {0};
++    getFormatString("ru_empty_first", msg, sizeof msg - 1);
++    if (*(int *)ctx == 1 && !strcmp(msg, "Батарея разряжена.")) {
++        snprintf(first, 512, "%s", msg);
++        snprintf(first + 512, 512, "%s", "Выключение");
++        *(int *)ctx = 2;
++    }
++    return navigator_to_with_context(path, ctx);
++}
++
+ /* The gauge as a plain integer 0..100 (digits, then the end or a newline): the value, else -1. Also the Charge Limit's input (patch/charging.c). A 0 is believed only
+  * while the voltage says empty: an uncalibrated gauge reads 0 with a healthy battery (issue 19, battery.md "A zero gauge"). */
+ int battery_gauge(void) {
+@@ -99,13 +113,31 @@
+     int n = 0, small = chg && pct >= 0 && pct < 100, width;
+     void *w = root ? widget_lookup(root, name, 1) : (void *)0, *b;
+     if (!w) return;
+-    if ((b = widget_lookup(root, bg, 1))) widget_set_visible(b, pct >= 0 && !chg, 0);
++    int beside = pct >= 0 && side_pct();
++    int x = beside ? 253 : 282;
++    if (widget_get_prop_int(w, "x", 282) != x)
++        widget_move(w, x, widget_get_prop_int(w, "y", 9));
++    if (mask != 4 && (b = widget_lookup(root, "view_bar_right", 1))) {
++        int end = beside ? 250 : 277;
++        int left = end - widget_get_prop_int(b, "w", 0);
++        if (widget_get_prop_int(b, "x", left) != left)
++            widget_move(b, left, widget_get_prop_int(b, "y", 0));
++    }
++    if (beside) small = 0;
++    if ((b = widget_lookup(root, bg, 1))) widget_set_visible(b, pct >= 0 && !chg && !beside, 0);
+     if ((b = widget_lookup(root, lvl, 1))) {
+         if (chg) widget_set_prop_int(b, "value", *(int *)POWER_CAPACITY);
+         widget_set_visible(b, chg, 0);
+     }
+-    if ((b = widget_lookup(root, bolt, 1))) widget_set_visible(b, chg && pct < 0, 0);
+-    if ((b = widget_lookup(root, bolt_s, 1))) widget_set_visible(b, small, 0);
++    if ((b = widget_lookup(root, bolt, 1))) {
++        widget_set_visible(b, chg && (pct < 0 || beside), 0);
++        if (chg && (pct < 0 || beside))
++            widget_set_opacity(b, (time_now_ms() / 1000) % 2 ? 255 : 110);
++    }
++    if ((b = widget_lookup(root, bolt_s, 1))) {
++        widget_set_visible(b, small, 0);
++        if (small) widget_set_opacity(b, (time_now_ms() / 1000) % 2 ? 255 : 110);
++    }
+     if (pct < 0) {
+         widget_set_visible(w, 0, 0);
+         return;
+@@ -120,13 +152,13 @@
+         t[n++] = (char)('0' + pct % 10);
+     }
+     t[n] = 0;
+-    if (chg ||
++    if (chg || beside ||
+         (bp.white & mask)) { /* white digits while charging, black again whenever this face next shows on battery */
+         unsigned v[4]; /* value_t: type at 0, the uint32 at 8 */
+         memset(v, 0, sizeof v);
+-        value_set_uint32(v, chg ? BP_INK_CHG : BP_INK);
++        value_set_uint32(v, (chg || beside) ? BP_INK_CHG : BP_INK);
+         widget_set_style(w, "normal:text_color", v);
+-        if (chg)
++        if (chg || beside)
+             bp.white |= mask;
+         else
+             bp.white &= ~mask;
+--- a/tools/pod.py
++++ b/tools/pod.py
+@@ -1328,7 +1328,7 @@
+     keep += ['--undefined=' + n for n in BN_KEEP]   # (the LibriVox catalog has no caller until the pages land: patch/bknet.h; test/pod/bknet.py calls these)
+     keep += ['--undefined=bk_mp4_index_kb', '--undefined=bk_parse_meminfo', '--undefined=bk_natcmp']   # (helpers of the Audiobooks model, patch/bkmodel.c, that test/pod/bkmodel.py calls on their own: the page reaches them through bk_load_parts and bk_mp4_fits)
+     keep.append('--undefined=tl_play_status')
+-    run(LD, '-m', 'elf32ltsmip', '--gc-sections', '-T', os.path.join(PATCH, 'link.ld'),
++    run(LD, '-m', 'elf32ltsmip', '--gc-sections', '--undefined=ru_empty_dialog', '-T', os.path.join(PATCH, 'link.ld'),
+         '-e', 'm1plus_home_click', '--undefined=m1plus_home_click', '--undefined=stock_home_click_trampoline',
+         # Navidrome downloads (patch/sbdl.c): kept until the pages that call them land (ND-10); the tests run them
+         *[f'--undefined={n}' for n in ('sba_dl_add', 'sba_dl_cancel', 'sba_dl_cancel_all', 'sba_dl_state', 'sba_dl_gen', 'sba_dl_busy', 'sba_dl_path', 'sba_dl_delete', 'sba_downloaded')],
+@@ -1603,6 +1603,10 @@
+           'row edit on a list gesture word')
+     scroll = patch_scroll(patched, ps, len(payload), demo_path)
+     seg_off = append_payload(patched, payload, BASE)
++    site = 0x4cf1d8
++    off = fileoff(patched, site)
++    check(struct.unpack_from('<I', patched, off)[0] == 0x04110ba8, 'unexpected shutdown call')
++    struct.pack_into('<I', patched, off, jal(ps['ru_empty_dialog'], site))
+     return bytes(patched), seg_off, edits, scroll
+ 
+ 
+--- a/tools/mod_icons.py
++++ b/tools/mod_icons.py
+@@ -147,7 +147,8 @@
+ # The Settings pages (tools/pod_settings.py, docs/modules/settings.md "Cards"): a 20 px glyph (CARD_GLYPH_PX, stroke 2) centred in a 24 px image on each row, by the row's label; the card's
+ # chevron (Lucide chevron-right fitted to 9 x 15, #777777, stroke 2) and the picker's check (20 px, white).
+ CARD_GLYPH_PX, CARD_CHEVRON, CARD_CHECK = 20, ('pod_chev', 10, 16, (0x8A,) * 3), ('pod_check', 20)
+-CARD_GLYPHS = {'Wi-Fi': 'wifi', 'Bluetooth': 'bluetooth', 'Home Screen': 'house', 'Library': 'disc-3', 'Now Playing': 'audio-lines',
++CARD_GLYPHS = {'Follow current song': 'disc-3', 'Charge gradient': 'lightbulb', 'Beside battery': 'list',
++               'Wi-Fi': 'wifi', 'Bluetooth': 'bluetooth', 'Home Screen': 'house', 'Library': 'disc-3', 'Now Playing': 'audio-lines',
+                'EQ': 'sliders-vertical', 'Playback Settings': 'headphones', 'Play Mode': 'repeat', 'Gapless': 'infinity', 'Crossfade': 'audio-lines', 'Resume': 'history', 'Folder Skip': 'folder', 'Gain': '+gain-high', 'ReplayGain': 'scale', 'Digital Filter': 'waves', 'DSD Output Mode': 'audio-lines', 'USB Volume': 'monitor-speaker', 'Digital Output': 'cable', 'Folder Album Cover': 'image', 'Max Volume': 'gauge', 'Default Volume': 'volume-1', 'Channel Balance': 'sliders-horizontal', 'Mono Audio': 'volume', 'Crossfeed': 'headphones', 'Volume Memory': 'memory-stick', 'Volume & Sound': 'volume-2', 'Output': 'monitor-speaker', 'Display': 'sun', 'Buttons & Power': 'power', 'Button Lock': 'lock-keyhole', 'Tap to Wake': 'pointer', 'Auto-Standby': 'moon', 'Auto-Shutdown': 'power', 'Screen Timeout': 'timer', 'LED Light': 'lightbulb', 'Appearance': 'palette', 'General': 'settings', 'Accent': 'palette', 'Background': '+contrast',
+                'Control Center': 'layout-grid', 'Control Labels': 'a-large-small', 'Lock Screen': 'lock', 'Wallpaper': 'image', 'Enable': 'lock', 'Show Time': 'clock', 'Player Style': 'square-play', 'Custom Wallpaper': 'info',
+                'Keyboards': '+keyboard', 'About': 'info', 'All System Settings': 'settings', 'Developer': 'code', 'Main Menu': 'list-checks', 'Extras': 'ellipsis',
+--- a/tools/pod_i18n.py
++++ b/tools/pod_i18n.py
+@@ -816,6 +816,9 @@
+        'Les mots recherchés vont à l\'annuaire choisi.', 'Suchbegriffe gehen an das gewählte Verzeichnis.', 'Los términos van al directorio elegido.', 'Le parole cercate vanno alla directory scelta.',
+        'คำค้นหาจะถูกส่งไปยังไดเรกทอรีที่เลือก', 'Szukane słowa trafiają do wybranego katalogu.', 'Слова запроса отправляются в выбранный каталог.', 'Слова запиту надсилаються до вибраного каталогу.'),
+     # Battery Percentage (patch/battery.c, docs/modules/battery.md): Settings > Battery
++    _t('Beside battery', *(['Beside battery'] * 10), 'Заряд рядом', 'Заряд поруч'),
++    _t('Charge gradient', *(['Charge gradient'] * 10), 'Цвет по заряду', 'Колір за зарядом'),
++    _t('Follow current song', *(['Follow current song'] * 10), 'К текущему треку', 'До поточної пісні'),
+     _t('Battery Percentage', '电量百分比', '電量百分比', 'バッテリー残量', '배터리 잔량', 'Pourcentage', 'Akkustand',
+        'Porcentaje', 'Percentuale', 'เปอร์เซ็นต์แบต', 'Poziom baterii', 'Процент заряда', 'Відсоток заряду'),
+     _t('The exact charge beside the battery icon', '电池图标旁显示精确电量', '電池圖示旁顯示精確電量', 'バッテリーアイコンの横に正確な残量を表示', '배터리 아이콘 옆에 정확한 잔량 표시',
+--- a/patch/lineout.c
++++ b/patch/lineout.c
+@@ -54,7 +54,7 @@
+     if (rank > LO_RANK_SHOT) used += lo_peer(bar, SLEEP_SHOT);
+     if (rank > LO_RANK_SYNC) used += lo_peer(bar, SYNC_IND);
+     if (bt && widget_get_visible(bt)) used += SLEEP_GAP + lo_bt_ink(bt);
+-    return used <= (*(volatile unsigned char *)TIME_24H ? BAR_ROOM_24H : BAR_ROOM_12H);
++    return used + (side_pct() ? 27 : 0) <= (*(volatile unsigned char *)TIME_24H ? BAR_ROOM_24H : BAR_ROOM_12H);
+ }
+ 
+ /* Hook 40 (tools/pod_pins.py SYNCLINK_SITES): stock's widget_set_visible(img_synclink, 1) in both bars' face ticks, which run it after setting the Bluetooth image. SyncLink yields when stock's own marks would run
+--- a/patch/home.h
++++ b/patch/home.h
+@@ -173,6 +173,7 @@
+                              const char *data); /* path + ".tmp", fsync, rename, directory fsync; 0 = done */
+ extern int home_set_digit(const char *file, int v,
+                           int max); /* "v\n" atomically for 0 <= v <= max <= 9: v, or -1 (out of range, not written) */
++void volume_wake(void);
+ int follow_song(void);
+ int side_pct(void);
+ int charge_lamp(void);
+--- a/patch/battery.c
++++ b/patch/battery.c
+@@ -226,6 +226,7 @@
+  * while lit paints nothing. The kill switch present: toolSetBackLight only. */
+ int bp_light_on(int level) {
+     int dark = bp.dark;
++    volume_wake();
+     bp.dark = 0; /* (first: bp_capacity skips the faces while it is set) */
+     if (dark && access(KILL_SD, F_OK) != 0) {
+         void *wm = window_manager();
+--- a/patch/volume.c
++++ b/patch/volume.c
+@@ -224,9 +224,35 @@
+ static struct {
+     void *win, *view, *label, *track, *fill, *ink, *glyph;
+     unsigned timer;
++    int glance, panel, from, frame, step;
+ } vh __attribute__((section(".scratch")));
+ 
++/* The panel may be on briefly while stock still owns the locked, dark state.
++ * Use the same two framebuffer routines as awake_screen and screen_action.
++ * A normal wake takes ownership before we can blank the screen again. */
++#define VH_ENABLE_FB ((void (*)(void))0x4e7138u)
++#define VH_DISABLE_FB ((void (*)(void))0x4e7514u)
++#define VH_FRAMES 5
++#define VH_INTERVAL 50
++
++static void vh_blank(void) {
++    if (vh.panel && !m1_screen_lit()) {
++        toolSetBackLight(0);
++        VH_DISABLE_FB();
++    }
++    vh.panel = 0;
++}
++
++void volume_wake(void) {
++    if (!vh.glance || !vh.view) return;
++    vh.panel = 0;
++    if (vh.timer) widget_remove_timer(vh.view, vh.timer);
++    vh.timer = 0;
++    widget_set_visible(vh.view, 0, 0);
++}
++
+ static void vh_free(void) {
++    vh_blank();
+     if (vh.track) bitmap_destroy(vh.track);
+     if (vh.fill) bitmap_destroy(vh.fill);
+     if (vh.ink) bitmap_destroy(vh.ink);
+@@ -247,7 +273,32 @@
+ static int vh_tick(const void *timer) {
+     (void)timer;
+     vh.timer = 0;
++    vh_blank();
+     if (vh.view) widget_set_visible(vh.view, 0, 0);
++    return RET_REMOVE;
++}
++
++/* Keep the first frame dark while the LCD settles. Only one timer is live.
++ * A turn during the animation continues from the visible bar position. */
++static int vh_frame(const void *timer) {
++    int value = vp_value() * 2;
++    if (!vh.panel || m1_screen_lit() || window_manager_get_top_window(window_manager()) != vh.win)
++        return vh_tick(timer);
++    vh.frame++;
++    int left = VH_FRAMES - vh.frame;
++    vh.step = value + (vh.from - value) * left * left / (VH_FRAMES * VH_FRAMES);
++    widget_invalidate_force(vh.view, (void *)0);
++    if (vh.panel == 1) {
++        void *wm = window_manager();
++        window_manager_check_and_layout(wm);
++        window_manager_paint(wm);
++        int brightness = *(volatile int *)LIGHTNESS;
++        toolSetBackLight(brightness > 30 ? 31 : brightness + 1);
++        vh.panel = 2;
++    }
++    vh.timer = left ? widget_add_timer(vh.view, vh_frame, VH_INTERVAL)
++                    : widget_add_timer(vh.view, vh_tick, VH_MS - VH_INTERVAL * VH_FRAMES);
++    if (!vh.timer) return vh_tick(timer);
+     return RET_REMOVE;
+ }
+ 
+@@ -256,6 +307,21 @@
+     void *canvas = e ? *(void **)((char *)e + EVENT_PAINT_CANVAS) : (void *)0;
+     int fw, ix = VH_ICON_CX - VB_ICON / 2, iy = (VH_H - VB_ICON) / 2, cut;
+     if (!canvas || ctx != vh.view || !vh.track || !vh.fill) return RET_OK;
++    if (vh.glance) {
++        canvas_set_fill_color(canvas, 0xff000000u);
++        canvas_fill_rect(canvas, 0, 0, 320, 480);
++        canvas_set_fill_color(canvas, 0xff363636u);
++        canvas_fill_rect(canvas, 60, 299, 200, 6);
++        canvas_set_fill_color(canvas, 0xffffffffu);
++        if (vh.step) canvas_fill_rect(canvas, 60, 299, vh.step, 6);
++        /* A short moving marker stays visible even for a one-step change. */
++        int x = 60 + vh.step;
++        if (vh.frame < VH_FRAMES) {
++            int radius = 8 - vh.frame;
++            canvas_fill_rect(canvas, x - 2, 302 - radius, 4, radius * 2);
++        }
++        return RET_OK;
++    }
+     fw = vp_value() * VH_W / 100;
+     vp_blit(canvas, vh.track, 0, VH_W, VH_H, 0, 0);
+     vp_blit(canvas, vh.fill, 0, fw, VH_H, 0, 0);
+@@ -273,6 +339,11 @@
+     snprintf(buf, sizeof buf, "%d", vp_value());
+     widget_set_text_utf8(vh.label, buf);
+     tw = m1_text_w(vh.label, widget_get_text(vh.label));
++    if (vh.glance) {
++        widget_move(vh.label, (320 - tw) / 2 - 1, 168);
++        widget_resize(vh.label, tw + 2, 120);
++        return;
++    }
+     widget_move(vh.label, VH_NUM_R - tw - 1, 0);
+     widget_resize(vh.label, tw + 2, VH_H);
+ }
+@@ -291,11 +362,16 @@
+ }
+ 
+ /* The view on win (the screen rectangle VH_X, VH_Y, converted by the window's own position), its label and images; 0 and nothing left behind when any of them fails. */
+-static int vh_make(void *win) {
++static int vh_make(void *win, int glance) {
+     void *view = view_create(win, VH_X - *(int *)((char *)win + W_X), VH_Y - *(int *)((char *)win + W_Y), VH_W, VH_H);
+     if (!view) return 0;
+     memset(&vh, 0, sizeof vh);
+     vh.win = win, vh.view = view;
++    vh.glance = glance;
++    if (glance) {
++        widget_move(view, -*(int *)((char *)win + W_X), -*(int *)((char *)win + W_Y));
++        widget_resize(view, 320, 480);
++    }
+     if (!widget_on(view, EVT_DESTROY, (void *)vh_gone, view)) {
+         vh_free();
+         widget_destroy(view);
+@@ -316,8 +392,8 @@
+         return 0;
+     }
+     widget_set_sensitive(vh.label, 0);
+-    vh_style(vh.label, "font_size", VH_NUM_PX);
+-    vh_style(vh.label, "text_color", VH_NUM);
++    vh_style(vh.label, "font_size", glance ? 96 : VH_NUM_PX);
++    vh_style(vh.label, "text_color", glance ? 0xffffffffu : VH_NUM);
+     return 1;
+ }
+ 
+@@ -332,13 +408,15 @@
+     if (!wm || (key != KEY_VOL_UP && key != KEY_VOL_DOWN)) return vh_stock(ctx);
+     win = window_manager_get_top_main_window(wm);
+     if (!win || window_manager_get_top_window(wm) != win) return vh_stock(ctx);
+-    if (vh.view && vh.win != win) {
++    int glance = !m1_screen_lit() && mclGetPlayStatus() == 2 && access(KILL_SD, F_OK) != 0;
++    int before = vp_value();
++    if (vh.view && (vh.win != win || vh.glance != glance)) {
+         void *old =
+             vh.view; /* a HUD on another window: destroyed here (the window manager's key handler, not one of its own callbacks); vh_gone first so the state is clear whatever the destroy does */
+         vh_gone(old, (void *)0);
+         widget_destroy(old);
+     }
+-    if (!vh.view && !vh_make(win)) return vh_stock(ctx);
++    if (!vh.view && !vh_make(win, glance)) return vh_stock(ctx);
+     n = widget_count_children(win);
+     if (n > 1 && widget_get_child(win, n - 1) != vh.view)
+         widget_restack(vh.view, n - 1); /* over a child the window made after the HUD */
+@@ -348,6 +426,18 @@
+     vh_number();
+     widget_invalidate_force(vh.view, (void *)0);
+     if (vh.timer) widget_remove_timer(vh.view, vh.timer);
++    if (glance) {
++        vh.from = vh.panel ? vh.step : before * 2;
++        vh.step = vh.from;
++        vh.frame = 0;
++        vh.timer = widget_add_timer(vh.view, vh_frame, VH_INTERVAL);
++        if (!vh.timer) vh_tick((void *)0);
++        else if (!vh.panel) {
++            VH_ENABLE_FB();
++            vh.panel = 1;
++        }
++        return RET_OK;
++    }
+     vh.timer = widget_add_timer(vh.view, vh_tick, VH_MS);
+     if (!vh.timer) widget_set_visible(vh.view, 0, 0); /* (nothing would hide it) */
+     return RET_OK;
+--- a/test/pod/battery.py
++++ b/test/pod/battery.py
+@@ -274,7 +274,7 @@
+     layout = lay(H)
+     bp_i = next(i for i, r in enumerate(H.rows) if r.action == P.ACT_BATTPCT)
+     expect(H.rows[bp_i].label == 'Battery Percentage' and P.ACT_BATTPCT == 36 and P.ACT_BATTPCT in P.SWITCH_ACTIONS and P.row_kind(H.rows[bp_i]) == 'switch'
+-           and layout == ['Row:Battery Percentage', 'Note:The exact charge beside the battery icon', 'Row:Charge Limit', 'Note:Applies while the player is on', 'Row:Battery History'] and bp_i == 0,
++           and layout == ['Row:Battery Percentage', 'Row:Beside battery', 'Note:The exact charge beside the battery icon', 'Row:Charge Limit', 'Note:Applies while the player is on', 'Row:Battery History'] and bp_i == 0,
+            f'the Battery page lists the Battery Percentage switch row and its note, then Charge Limit and the Battery History row (its page: test/pod/batthist.py) ({layout})')
+     expect(not any(r.action == P.ACT_BATTPCT for r in P.HOMESET_PAGE.rows) and 'Hdr:Status Bar' not in lay(P.HOMESET_PAGE) and lay(P.HOMESET_PAGE)[-2:] == ['Row:Regenerate Daily Mix', 'Note:A new mix the next time Home opens'],
+            'the Home Screen page has no Status Bar header or Battery Percentage row; Regenerate Daily Mix stays last')
+--- a/test/pod/tracklamp.py
++++ b/test/pod/tracklamp.py
+@@ -325,7 +325,7 @@
+     expect(lay == [('Note', P.RGB_NOTES[0]), ('Hdr', 'Ambient'), 'Candle', 'Wave', ('Hdr', 'Sample Rate'), 'Reference', 'Gentle Breathe', 'Heartbeat', 'Lighthouse'],
+            f'two headed cards: Ambient, the two with colours of their own; Sample Rate, the four that show the rate, with the note on the chosen theme\'s colours first ({lay})')
+     led = [x.label if isinstance(x, P.Row) else x.text if isinstance(x, P.Note) else x for x in P.LED_PAGE.layout]
+-    expect(led == ['Off', 'Green', 'Blue', 'Dynamic', P.GAP, 'Follow Screen', 'The light is off while the screen is off', 'Theme'] and P.row_kind(P.LED_PAGE.rows[4]) == 'switch' and P.LED_PAGE.rows[5].label == 'Theme', f'LED Light: the choices, the Follow Screen switch with its note, then the Theme row last ({led})')
++    expect(led == ['Off', 'Green', 'Blue', 'Dynamic', P.GAP, 'Follow Screen', 'Charge gradient', 'Theme'] and P.row_kind(P.LED_PAGE.rows[4]) == 'switch' and P.LED_PAGE.rows[5].action == P.ACT_CHGLAMP and P.LED_PAGE.rows[6].label == 'Theme', f'LED Light: the choices, the Follow Screen switch with its note, then the Theme row last ({led})')
+     expect(not any(hasattr(P, a) for a in ('ACT_RGBWARNING', 'ACT_RGBVOLUME')) and not any(isinstance(x, P.Row) and P.row_kind(x) == 'switch' for x in T.layout), 'no switch on the page')
+     expect(FILE == '/mnt/data/m1plus/led-dynamic' and 'led-dynamic' in P.SETTING_FILES and 'led-dynamic-options' not in P.SETTING_FILES, 'one setting file, listed on Settings Files')
+     import pod_i18n
+@@ -406,23 +406,23 @@
+         return t[-1] if t else None
+ 
+     def theme_value(m):
+-        t = [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value5']]
++        t = [c[2] for c in m.calls if c[0] == 'widget_set_tr_text' and c[1] == m.widgets['pod_value6']]
+         return t[-1] if t else None
+ 
+-    m = page(P.LED_PAGE_INDEX, 6, b'0\n')
++    m = page(P.LED_PAGE_INDEX, 7, b'0\n')
+     expect(checks(m, 4) == [1, 0, 0, 0], 'the LED Light picker with the setting off: the check is on Off')
+-    expect(row_state(m, 5) == (0, 0), 'the Theme row is hidden and insensitive while Dynamic is not chosen')
++    expect(row_state(m, 6) == (0, 0), 'the Theme row is hidden and insensitive while Dynamic is not chosen')
+     m.click('pod_row3')
+     expect(m.fs[FILE] == b'1\n' and checks(m, 4) == [0, 0, 0, 1] and ('window_open', T.key) not in m.calls, 'a tap on Dynamic: saved, checked, and no page opens')
+-    expect(row_state(m, 5) == (1, 1) and theme_value(m) == 'Reference', 'the Theme row appears at once, with the theme\'s name')
++    expect(row_state(m, 6) == (1, 1) and theme_value(m) == 'Reference', 'the Theme row appears at once, with the theme\'s name')
+     m.click('pod_row0')
+-    expect(m.fs[FILE] == b'0\n' and row_state(m, 5) == (0, 0), 'a tap on Off: the Theme row goes away at once')
++    expect(m.fs[FILE] == b'0\n' and row_state(m, 6) == (0, 0), 'a tap on Off: the Theme row goes away at once')
+     m.click('pod_row3')
+-    m.click('pod_row5')
++    m.click('pod_row6')
+     expect(('window_open', T.key) in m.calls, 'a tap on the Theme row opens the Theme page')
+-    m = page(P.LED_PAGE_INDEX, 6, b'5\n')
+-    expect(row_state(m, 5) == (1, 1) and theme_value(m) == 'Candle', 'opening with Dynamic on and Candle: the Theme row shows Candle')
+-    m = page(P.LED_PAGE_INDEX, 6, b'2\n')
++    m = page(P.LED_PAGE_INDEX, 7, b'5\n')
++    expect(row_state(m, 6) == (1, 1) and theme_value(m) == 'Candle', 'opening with Dynamic on and Candle: the Theme row shows Candle')
++    m = page(P.LED_PAGE_INDEX, 7, b'2\n')
+     expect(checks(m, 4) == [0, 0, 0, 1], 'with the setting on: the check is on Dynamic')
+     for saved, at in ((b'1\n', 2), (b'5\n', 0)):
+         m = page(P.RGB_THEME_PAGE_INDEX, 6, saved)

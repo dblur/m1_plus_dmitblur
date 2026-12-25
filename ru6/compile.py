@@ -8,7 +8,7 @@ orig=d/'release-tree'/raw
 target=d/'rootfs'/raw
 for k in ['check','chev']:
  pod_settings._ink[k]=Image.open(orig/'images/xx'/f'pod_{k}.png').getchannel('A').getbbox()
-sys.argv=['pod.py','ru6','--tag','V2.1zRUH']
+sys.argv=['pod.py','ru6','--tag','V2.1zRUM']
 pod.main()
 shutil.copytree(orig,target,dirs_exist_ok=True)
 menu=target/'ui/m1plus_menu.bin'
